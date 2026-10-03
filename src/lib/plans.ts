@@ -32,9 +32,9 @@ export const priceOf = (id: PlanId) => PLANS[id].monthlyHKD;
 
 /** Rule-based plan suggestion from the answers so far; the user always chooses. */
 export function recommendPlan(p: Partial<Omit<Profile, "plan">>): PlanId {
-  const travels = p.plans === "travelOften" || p.plans === "tripBooked";
-  if (p.home === "helper") return travels ? "max" : "plus";
-  if (travels) return "plus";
+  const plansAhead = p.plans === "travelOften" || p.plans === "tripBooked" || p.plans === "eventBooked";
+  if (p.home === "helper") return plansAhead ? "max" : "plus";
+  if (plansAhead) return "plus";
   if (p.job === "student") return "starter";
   return "essential";
 }

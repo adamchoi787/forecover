@@ -41,5 +41,5 @@ export const TRIGGERS: Record<TriggerKind, TriggerRule> = {
 export function simulatedTrigger(kind: "mtr" | "eventCancelled", issueTime: string): Trigger {
   return kind === "mtr"
     ? { kind, code: "MTR-TWL-30", label: "Tsuen Wan Line delay (30 min+)", issueTime }
-    : { kind, code: "EVT-AWE-0712", label: "Concert at AsiaWorld-Expo cancelled", issueTime };
+    : { kind, code: "EVT-0514", label: "Your concert was cancelled by the organiser", issueTime };
 }

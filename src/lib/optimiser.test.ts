@@ -16,9 +16,9 @@ describe("bundle optimiser", () => {
     expect(suggest(peter.profile, peter.next).allocation).toEqual({ weatherIncome: 30, device: 30, accident: 10 });
   });
 
-  it("swaps Mary's MTR cover for scam cover once a trip is booked", () => {
-    expect(suggest(mary.profile, mary.current).allocation).toEqual({ device: 45, mtrDisruption: 10, travel: 35, flightDelay: 10 });
-    expect(suggest(mary.profile, mary.next).allocation).toEqual({ device: 40, travel: 35, flightDelay: 15, scam: 10 });
+  it("covers Mary's concert ahead of time, then adds travel for the concert trip", () => {
+    expect(suggest(mary.profile, mary.current).allocation).toEqual({ device: 50, event: 20, mtrDisruption: 15, scam: 15 });
+    expect(suggest(mary.profile, mary.next).allocation).toEqual({ device: 35, travel: 35, event: 20, flightDelay: 10 });
   });
 
   it.each(PLAN_IDS)("spends exactly the %s price in HK$5 steps, within its cover count and minimums", (plan) => {
@@ -66,6 +66,12 @@ describe("new covers", () => {
     const { allocation } = suggest(fan, { ...ctx, plans: "eventBooked" }, "essential");
     expect(allocation.event).toBeGreaterThan(0);
     expect(allocation.travel).toBeUndefined();
+  });
+
+  it("keeps event cover fixed to the ticket value across months", () => {
+    const mary = PERSONAS.mary;
+    expect(suggest(mary.profile, mary.current).allocation.event).toBe(20);
+    expect(suggest(mary.profile, mary.next).allocation.event).toBe(20);
   });
 
   it("offers scam cover when nothing else outranks it", () => {

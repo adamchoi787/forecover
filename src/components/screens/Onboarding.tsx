@@ -1,18 +1,19 @@
 "use client";
 
-import { ArrowRight, PenLine } from "lucide-react";
+import { ArrowRight, PenLine, SlidersHorizontal, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AiResult, Output, Source } from "@/lib/ai";
 import { askAI } from "@/lib/client";
 import { cx, hkd } from "@/lib/format";
 import { suggest, type Allocation } from "@/lib/optimiser";
 import { PLANS, priceOf, recommendPlan, type PlanId } from "@/lib/plans";
-import { CHOICE_KEYS, labelFor, matchKeywords, type ChoiceKey, type Profile, type Question, type Season } from "@/lib/profile";
+import { CHOICES, CHOICE_KEYS, labelFor, matchKeywords, type ChoiceKey, type Context, type Profile, type Question, type Season } from "@/lib/profile";
 import { personaOf, useStore } from "@/lib/store";
 import { CoverRows, Donut, Legend } from "../Bundle";
+import { BundleEditor } from "../BundleEditor";
 import { IdentityCheck } from "../IdentityCheck";
 import { PlanPicker } from "../PlanPicker";
-import { AiLine, Button, Card, SourceBadge, Typing } from "../ui";
+import { AiLine, Button, Card, Pill, SourceBadge, Typing } from "../ui";
 
 interface Form {
   intro: string;
@@ -23,12 +24,18 @@ interface Form {
 interface Result extends Output<"onboard"> {
   allocation: Allocation;
   profile: Profile;
+  context: Context;
   season: Season;
+  customised?: boolean;
   source: Source;
   understood: { text: string; label: string }[];
 }
 
 const TOTAL = CHOICE_KEYS.length + 1;
+
+/** The AI picks which options to show; the demo persona's own answer is always kept so the presenter can tap it. */
+const withOption = (options: Question["options"], key: ChoiceKey, value: string) =>
+  options.some((o) => o.value === value) ? options : [...options, ...CHOICES[key].filter((o) => o.value === value)];
 
 const questionnaires = new Map<string, Promise<AiResult<"questionnaire">>>();
 
@@ -63,6 +70,7 @@ export function Onboarding() {
   const [typed, setTyped] = useState<Partial<Record<ChoiceKey, string>>>({});
   const [building, setBuilding] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [customising, setCustomising] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -96,18 +104,50 @@ export function Onboarding() {
     const mapped = Object.keys(free).length ? (await askAI("interpret", { answers: free }, forceSaved)).data.answers : {};
 
     const profile = { ...picked, ...mapped, plan: plan! } as Profile;
-    const { allocation, factors } = suggest(profile, { ...persona.current, plans: profile.plans });
+    const context: Context = { ...persona.current, plans: profile.plans };
+    const { allocation, factors } = suggest(profile, context);
     const { data, source } = await askAI(
       "onboard",
       { name: persona.name, profile, season: persona.current.season, allocation, factors, notes: Object.values(free) },
       forceSaved,
     );
     const understood = (Object.entries(free) as [ChoiceKey, string][]).map(([k, text]) => ({ text, label: labelFor(k, profile[k]) }));
-    setResult({ ...data, allocation, profile, season: persona.current.season, source, understood });
+    setResult({ ...data, allocation, profile, context, season: context.season, source, understood });
     setBuilding(false);
   }
 
-  if (result) return <BundleResult result={result} onStart={() => finish(result)} />;
+  if (result && customising) {
+    return (
+      <BundleEditor
+        initialPlan={result.profile.plan}
+        initialAllocation={result.allocation}
+        suggestFor={(p) => suggest(result.profile, result.context, p).allocation}
+        reasons={result.reasons}
+        season={result.season}
+        confirmLabel="Use this bundle"
+        onConfirm={(p, allocation) => {
+          setResult({
+            ...result,
+            profile: { ...result.profile, plan: p },
+            allocation,
+            customised: true,
+            message: "Here's the bundle you built. The AI suggestion stays one tap away, and you can change it any month.",
+          });
+          setCustomising(false);
+        }}
+        secondary={{ label: "Back", onClick: () => setCustomising(false) }}
+      >
+        <div>
+          <h2 className="text-lg font-bold">Customise your bundle</h2>
+          <p className="text-sm text-muted">Change plan, add or remove covers. The AI suggestion stays marked on each one.</p>
+        </div>
+      </BundleEditor>
+    );
+  }
+
+  if (result) {
+    return <BundleResult result={result} onStart={() => finish(result)} onCustomise={() => setCustomising(true)} onEditAnswers={() => setResult(null)} />;
+  }
 
   return (
     <div className="flex min-h-full flex-col bg-mist">
@@ -129,7 +169,7 @@ export function Onboarding() {
                 key={q.key}
                 n={i + 1}
                 prompt={q.prompt}
-                options={q.options}
+                options={withOption(q.options, q.key, persona.profile[q.key])}
                 selected={picked[q.key]}
                 hint={persona.profile[q.key]}
                 other={typed[q.key]}
@@ -219,7 +259,14 @@ function QuestionCard({ n, prompt, options, selected, hint, other, onPick, onOth
   );
 }
 
-function BundleResult({ result, onStart }: { result: Result; onStart: () => void }) {
+interface ResultProps {
+  result: Result;
+  onStart: () => void;
+  onCustomise: () => void;
+  onEditAnswers: () => void;
+}
+
+function BundleResult({ result, onStart, onCustomise, onEditAnswers }: ResultProps) {
   return (
     <div className="flex min-h-full flex-col bg-mist">
       <div className="animate-rise flex-1 space-y-3 p-4">
@@ -239,7 +286,7 @@ function BundleResult({ result, onStart }: { result: Result; onStart: () => void
             <span className="text-xs font-medium tracking-wider text-subtle uppercase">
               {PLANS[result.profile.plan].name} · {hkd(priceOf(result.profile.plan))} per month
             </span>
-            <SourceBadge source={result.source} />
+            {result.customised ? <Pill tone="sun">Customised by you</Pill> : <SourceBadge source={result.source} />}
           </div>
           <div className="flex items-center gap-4">
             <Donut allocation={result.allocation} size={104} label={hkd(priceOf(result.profile.plan))} sub="per month" />
@@ -256,7 +303,15 @@ function BundleResult({ result, onStart }: { result: Result; onStart: () => void
           ]}
         />
       </div>
-      <div className="sticky bottom-0 border-t border-line bg-white/95 p-3 backdrop-blur">
+      <div className="sticky bottom-0 space-y-2 border-t border-line bg-white/95 p-3 backdrop-blur">
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1 text-xs" onClick={onCustomise}>
+            <SlidersHorizontal className="size-4" /> Customise
+          </Button>
+          <Button variant="secondary" className="flex-1 text-xs" onClick={onEditAnswers}>
+            <Undo2 className="size-4" /> Edit answers
+          </Button>
+        </div>
         <Button className="w-full" onClick={onStart}>
           Start my cover
         </Button>

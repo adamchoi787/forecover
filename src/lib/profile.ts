@@ -21,6 +21,8 @@ export interface Context {
   month: string;
   season: Season;
   plans: Plans;
+  /** A concert or event is booked this cycle, alongside any travel plans. */
+  event?: boolean;
 }
 
 /** Profile fields asked as multiple choice. The plan has its own question. */

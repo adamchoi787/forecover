@@ -325,8 +325,14 @@ function simulatedIssueTime(id: PersonaId) {
 
 export const personaOf = (s: State) => PERSONAS[s.personaId];
 
-/** The user's own plans, upgraded to "trip booked" when the persona's story books one next month. */
-const withPlans = (ctx: Context, own: Plans): Context => ({ ...ctx, plans: own === "travelOften" && ctx.plans === "tripBooked" ? "tripBooked" : own });
+/**
+ * Combines the user's own answer with the persona's story: a trip booked next month
+ * upgrades any travel or event plans, and a booked event carries over into that trip.
+ */
+const withPlans = (ctx: Context, own: Plans): Context =>
+  own !== "none" && ctx.plans === "tripBooked"
+    ? { ...ctx, plans: "tripBooked", event: own === "eventBooked" || ctx.event }
+    : { ...ctx, plans: own, event: own === "eventBooked" };
 
 export const contextOf = (s: State): Context => withPlans(s.cycle === 0 ? personaOf(s).current : personaOf(s).next, s.profile.plans);
 

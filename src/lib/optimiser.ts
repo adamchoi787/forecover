@@ -1,4 +1,4 @@
-import { COVERS, type CoverId } from "./covers";
+import { COVERS, leverageOf, type CoverId } from "./covers";
 import { PLANS, type PlanId } from "./plans";
 import type { Context, Profile } from "./profile";
 
@@ -8,7 +8,12 @@ export interface RiskFactor {
   cover: CoverId;
   weight: number;
   factor: string;
+  /** A premium set by what's insured (e.g. a ticket's price), not by the split. */
+  fixedHKD?: number;
 }
+
+/** Ticket value assumed until the e-ticket scan reads the real one. */
+export const DEFAULT_TICKET_HKD = 1000;
 
 export const STEP_HKD = 5;
 export const MIN_COVER_HKD = 10;
@@ -52,8 +57,9 @@ export function riskFactors(profile: Profile, ctx: Context): RiskFactor[] {
     );
   }
 
-  if (plans === "eventBooked") {
-    factors.push({ cover: "event", weight: 4, factor: "A concert or event you've already paid for is coming up" });
+  if (plans === "eventBooked" || ctx.event) {
+    const fixedHKD = Math.ceil(DEFAULT_TICKET_HKD / leverageOf("event", ctx.season) / STEP_HKD) * STEP_HKD;
+    factors.push({ cover: "event", weight: 4, factor: "A concert or event you've already paid for is coming up", fixedHKD });
   }
 
   if (profile.home === "helper") {
@@ -79,17 +85,26 @@ export function riskFactors(profile: Profile, ctx: Context): RiskFactor[] {
  * Deterministic: same inputs, same split. The optimiser sets every number; the AI only explains them.
  */
 export function allocate(budget: number, ranked: RiskFactor[], maxCovers = ranked.length): Allocation {
-  // Take covers in rank order, skipping any whose minimum no longer fits the budget.
+  const floor = (f: RiskFactor) => f.fixedHKD ?? minHKD(f.cover);
+
+  // Take covers in rank order, skipping any whose minimum (or fixed premium) no longer fits.
   let room = budget;
-  const factors: RiskFactor[] = [];
+  const chosen: RiskFactor[] = [];
   for (const f of ranked) {
-    if (factors.length === maxCovers) break;
-    if (minHKD(f.cover) > room) continue;
-    factors.push(f);
-    room -= minHKD(f.cover);
+    if (chosen.length === maxCovers) break;
+    if (floor(f) > room) continue;
+    chosen.push(f);
+    room -= floor(f);
   }
 
-  const units = Math.floor(budget / STEP_HKD);
+  // Fixed premiums come off the top; the rest is split by risk weight.
+  const fixed = chosen.filter((f) => f.fixedHKD !== undefined);
+  const factors = chosen.filter((f) => f.fixedHKD === undefined);
+  const fixedTotal = fixed.reduce((sum, f) => sum + f.fixedHKD!, 0);
+  const fixedPart = Object.fromEntries(fixed.map((f) => [f.cover, f.fixedHKD]));
+  if (!factors.length) return fixedPart;
+
+  const units = Math.floor((budget - fixedTotal) / STEP_HKD);
   const minUnits = factors.map((f) => minHKD(f.cover) / STEP_HKD);
   const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
   const ideal = factors.map((f) => (units * f.weight) / totalWeight);
@@ -106,7 +121,7 @@ export function allocate(budget: number, ranked: RiskFactor[], maxCovers = ranke
     given[i]--;
   }
 
-  return Object.fromEntries(factors.map((f, i) => [f.cover, given[i] * STEP_HKD]));
+  return Object.fromEntries(chosen.map((f) => [f.cover, fixedPart[f.cover] ?? given[factors.indexOf(f)] * STEP_HKD]));
 }
 
 /** Smallest monthly premium a cover can be sold at. */
