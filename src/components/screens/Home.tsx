@@ -5,6 +5,7 @@ import { useState } from "react";
 import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, hktTime } from "@/lib/format";
 import { useRebalance, useWeather } from "@/lib/hooks";
+import { PLANS, priceOf } from "@/lib/plans";
 import { earnedIn, MONTHLY_POINTS_CAP } from "@/lib/rewards";
 import { contextOf, nextContextOf, personaOf, pointsOf, scoreOfState, useStore } from "@/lib/store";
 import { CoverRows, Donut, Legend } from "../Bundle";
@@ -22,8 +23,8 @@ export function Home() {
           <div>
             <p className="text-xs text-lilac">{ctx.month} cover · {ctx.season === "typhoon" ? "Typhoon season" : "Dry season"}</p>
             <p className="mt-1 text-2xl font-bold">
-              {hkd(s.budget)}
-              <span className="text-sm font-normal text-lilac"> /month</span>
+              {hkd(priceOf(s.plan))}
+              <span className="text-sm font-normal text-lilac"> /month · {PLANS[s.plan].name}</span>
             </p>
           </div>
           <Pill tone="teal" className="bg-white/10 text-teal">

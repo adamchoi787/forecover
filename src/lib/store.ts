@@ -6,6 +6,7 @@ import { withinHours } from "./hko";
 import { TRIGGERS, type Trigger, type TriggerKind } from "./triggers";
 import { suggest, type Allocation } from "./optimiser";
 import { PERSONAS, type PersonaId } from "./personas";
+import { PLANS, priceOf, type PlanId } from "./plans";
 import { scoreOf, type TaskId } from "./prevention";
 import { rewardById, totalEarned, voucherCode, type RewardId } from "./rewards";
 import type { Context, Plans, Profile } from "./profile";
@@ -70,11 +71,11 @@ interface PersonaState {
   onboarded: boolean;
   profile: Profile;
   cycle: 0 | 1;
-  budget: number;
+  plan: PlanId;
   current: Allocation;
   reasons: Record<string, string>;
   aiMessage: string;
-  next: { budget: number; allocation: Allocation } | null;
+  next: { plan: PlanId; allocation: Allocation } | null;
   rebalance: Rebalance | null;
   verified: Verified[];
   redemptions: Redemption[];
@@ -101,7 +102,7 @@ interface State extends PersonaState {
   finishOnboarding: (r: { profile: Profile; allocation: Allocation; reasons: Record<string, string>; message: string; source: Source }) => void;
   presetOnboard: () => void;
   setRebalance: (r: Rebalance) => void;
-  confirmNext: (budget: number, allocation: Allocation) => void;
+  confirmNext: (plan: PlanId, allocation: Allocation) => void;
   keepCurrent: () => void;
   advanceCycle: () => void;
   redeem: (id: RewardId) => void;
@@ -124,7 +125,7 @@ const freshPersona = (id: PersonaId): PersonaState => ({
   onboarded: false,
   profile: PERSONAS[id].profile,
   cycle: 0,
-  budget: PERSONAS[id].profile.budget,
+  plan: PERSONAS[id].profile.plan,
   current: {},
   reasons: {},
   aiMessage: "",
@@ -186,38 +187,38 @@ export const useStore = create<State>()(
         selectPersona: (id) => set((s) => ({ ...freshPersona(id), simulated: null, toast: null, epoch: s.epoch + 1 })),
 
         finishOnboarding: ({ profile, allocation, reasons, message, source }) => {
-          set({ onboarded: true, profile, budget: profile.budget, current: allocation, reasons, aiMessage: message, lastSource: source, screen: "home" });
-          log("onboard", `${PERSONAS[get().personaId].name} subscribed at HK$${profile.budget}/month`);
+          set({ onboarded: true, profile, plan: profile.plan, current: allocation, reasons, aiMessage: message, lastSource: source, screen: "home" });
+          log("onboard", `${PERSONAS[get().personaId].name} subscribed to ${PLANS[profile.plan].name} (HK$${priceOf(profile.plan)}/month)`);
         },
 
         presetOnboard: () => {
           const persona = PERSONAS[get().personaId];
           const { allocation, factors } = suggest(persona.profile, persona.current);
           const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, season: persona.current.season, allocation, factors, notes: [] });
-          set({ onboarded: true, budget: persona.profile.budget, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
+          set({ onboarded: true, plan: persona.profile.plan, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
         },
 
         setRebalance: (rebalance) => set({ rebalance, lastSource: rebalance.source }),
 
-        confirmNext: (budget, allocation) => {
-          set({ next: { budget, allocation }, screen: "home", toast: { title: "Plan confirmed", body: "Your new split starts next cycle, never mid-event.", tone: "info" } });
+        confirmNext: (plan, allocation) => {
+          set({ next: { plan, allocation }, screen: "home", toast: { title: "Plan confirmed", body: "Your new split starts next cycle, never mid-event.", tone: "info" } });
           log("plan", `${PERSONAS[get().personaId].name} confirmed next month's split`);
         },
 
         keepCurrent: () => {
-          const { budget, current } = get();
-          set({ next: { budget, allocation: current }, screen: "home" });
+          const { plan, current } = get();
+          set({ next: { plan, allocation: current }, screen: "home" });
         },
 
         advanceCycle: () => {
           const s = get();
           if (s.cycle === 1) return;
           const persona = PERSONAS[s.personaId];
-          const suggested = suggest(s.profile, nextContextOf(s)!, s.budget);
-          const next = s.next ?? { budget: s.budget, allocation: suggested.allocation };
+          const suggested = suggest(s.profile, nextContextOf(s)!, s.plan);
+          const next = s.next ?? { plan: s.plan, allocation: suggested.allocation };
           set({
             cycle: 1,
-            budget: next.budget,
+            plan: next.plan,
             current: next.allocation,
             reasons:
               s.rebalance?.reasons ??
@@ -303,7 +304,7 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 4,
+      version: 5,
       // Older saved demos used different persona ids; start fresh rather than migrate.
       migrate: () => ({}) as State,
       storage: safeStorage,

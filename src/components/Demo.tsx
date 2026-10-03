@@ -66,10 +66,10 @@ function Intro() {
       <Logo className="text-3xl" />
       <p className="mt-3 text-xl font-medium">Protection that sees what&apos;s coming.</p>
       <p className="mt-3 text-sm leading-relaxed text-lilac">
-        Set a monthly budget. AI aims it where your risk is right now, pays out automatically when a covered event happens, and rewards you with cash coupons and vouchers when you prevent a loss.
+        Pick a monthly plan. AI aims it where your risk is right now, pays out automatically when a covered event happens, and rewards you with cash coupons and vouchers when you prevent a loss.
       </p>
       <ol className="mt-6 space-y-2 text-sm">
-        {["Budget-based bundle", "Parametric payouts", "Verified prevention", "Points & rewards"].map((step, i) => (
+        {["Plan-based bundle", "Parametric payouts", "Verified prevention", "Points & rewards"].map((step, i) => (
           <li key={step} className="flex items-center gap-3">
             <span className="grid size-6 place-items-center rounded-full bg-teal text-xs font-bold text-navy">{i + 1}</span>
             {step}

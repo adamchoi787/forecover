@@ -6,13 +6,13 @@ import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, pct } from "@/lib/format";
 import { useRebalance } from "@/lib/hooks";
 import { STEP_HKD, coversIn, minHKD, suggest, totalOf, type Allocation } from "@/lib/optimiser";
+import { PLANS, priceOf, type PlanId } from "@/lib/plans";
 import type { Season } from "@/lib/profile";
+import { PlanPicker } from "../PlanPicker";
 import { contextOf, nextContextOf, useStore } from "@/lib/store";
 import { CoverRows } from "../Bundle";
 import { Button, Card, Pill, SourceBadge } from "../ui";
 
-const BUDGET_MIN = 40;
-const BUDGET_MAX = 200;
 
 export function Plan() {
   const s = useStore();
@@ -40,8 +40,9 @@ function AllocationEditor({ month }: { month: string }) {
   const rebalance = useRebalance();
   const nextCtx = nextContextOf(s)!;
 
-  const [budget, setBudget] = useState(s.next?.budget ?? s.budget);
-  const ai = suggest(s.profile, nextCtx, budget).allocation;
+  const [plan, setPlan] = useState<PlanId>(s.next?.plan ?? s.plan);
+  const budget = priceOf(plan);
+  const ai = suggest(s.profile, nextCtx, plan).allocation;
   const [draft, setDraft] = useState<Allocation>(() => s.next?.allocation ?? s.current);
 
   const covers = coversIn(ai, draft);
@@ -57,7 +58,7 @@ function AllocationEditor({ month }: { month: string }) {
       return { ...d, [id]: Math.min(budget, next) };
     });
 
-  const confirm = () => s.confirmNext(budget, Object.fromEntries(Object.entries(draft).filter(([, v]) => v! > 0)));
+  const confirm = () => s.confirmNext(plan, Object.fromEntries(Object.entries(draft).filter(([, v]) => v! > 0)));
 
   return (
     <div className="flex min-h-full flex-col bg-mist">
@@ -84,27 +85,14 @@ function AllocationEditor({ month }: { month: string }) {
           )}
         </Card>
 
-        <Card>
+        <Card className="space-y-2">
           <div className="flex items-baseline justify-between">
-            <label htmlFor="budget" className="text-sm font-medium">
-              Monthly budget
-            </label>
-            <span className="text-lg font-bold tabular-nums">{hkd(budget)}</span>
+            <p className="text-sm font-medium">Plan</p>
+            <p className="text-xs text-subtle">
+              {PLANS[plan].covers} covers · {PLANS[plan].audience}
+            </p>
           </div>
-          <input
-            id="budget"
-            type="range"
-            min={BUDGET_MIN}
-            max={BUDGET_MAX}
-            step={10}
-            value={budget}
-            onChange={(e) => setBudget(Number(e.target.value))}
-            className="mt-2 w-full accent-teal"
-          />
-          <div className="flex justify-between text-[10px] text-subtle">
-            <span>{hkd(BUDGET_MIN)}</span>
-            <span>{hkd(BUDGET_MAX)}</span>
-          </div>
+          <PlanPicker compact selected={plan} onSelect={setPlan} />
         </Card>
 
         <div className="space-y-2">
@@ -133,7 +121,7 @@ function AllocationEditor({ month }: { month: string }) {
               left === 0 ? "bg-good/10 text-good" : left > 0 ? "bg-sun/25 text-navy" : "bg-alert/10 text-alert",
             )}
           >
-            {left === 0 ? "Budget fully placed" : left > 0 ? `${hkd(left)} left to place` : `${hkd(-left)} over budget`}
+            {left === 0 ? `All ${hkd(budget)} placed` : left > 0 ? `${hkd(left)} left to place` : `${hkd(-left)} over plan price`}
           </span>
           <button onClick={() => setDraft(ai)} disabled={matchesAi} className="inline-flex items-center gap-1 text-xs font-medium text-teal-dark disabled:text-subtle">
             {matchesAi ? <Check className="size-3.5" /> : <Wand2 className="size-3.5" />}

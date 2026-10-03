@@ -18,8 +18,10 @@ export interface Pricing {
   typicalHKD: number;
   /** Expected claim events per insured month. */
   frequency: number;
-  /** Average amount paid per claim. Omitted for parametric covers, which pay the cover amount. */
+  /** Average paid per claim when it doesn't depend on the limit (e.g. a screen repair). */
   avgClaimHKD?: number;
+  /** Average paid as a share of the cover amount when claims scale with it. Parametric covers pay it in full (1). */
+  avgClaimShare?: number;
   note: string;
 }
 
@@ -37,7 +39,10 @@ export interface Cover {
   /** How the cover amount reads, e.g. "per signal day". */
   unit: string;
   trigger: string;
-  /** Smallest monthly premium the cover can be sold at, when above the general HK$10 minimum. */
+  /**
+   * Smallest monthly premium the cover can be sold at, when above the general HK$10 minimum.
+   * Needed where one claim costs about the same whatever the limit (a screen repair), so a tiny premium can't fund it.
+   */
   minHKD?: number;
   pricing: Pricing;
 }
@@ -67,6 +72,7 @@ export const COVERS: Record<CoverId, Cover> = {
     leverage: 80,
     unit: "repair limit",
     trigger: "Screen or accidental damage, assessed from a photo. HK$300 excess, 14-day waiting period on new cover.",
+    minHKD: 30,
     pricing: { typicalHKD: 35, frequency: 0.025, avgClaimHKD: 800, note: "HK$300 excess; riders claim more often" },
   },
   accident: {
@@ -78,7 +84,7 @@ export const COVERS: Record<CoverId, Cover> = {
     leverage: 2000,
     unit: "benefit",
     trigger: "Lump sum for accidental death or permanent disability, plus accidental medical expenses up to 5% of the benefit.",
-    pricing: { typicalHKD: 30, frequency: 0.004, avgClaimHKD: 3500, note: "Mostly medical claims; occupation-rated for riders" },
+    pricing: { typicalHKD: 30, frequency: 0.004, avgClaimShare: 0.058, note: "Mostly medical claims; occupation-rated for riders" },
   },
   travel: {
     id: "travel",
@@ -89,6 +95,7 @@ export const COVERS: Record<CoverId, Cover> = {
     leverage: 10000,
     unit: "medical abroad",
     trigger: "Medical treatment abroad, including evacuation. HK$500 excess.",
+    minHKD: 35,
     pricing: { typicalHKD: 40, frequency: 0.01, avgClaimHKD: 2200, note: "Medical abroad only, HK$500 excess" },
   },
   flightDelay: {
@@ -111,6 +118,7 @@ export const COVERS: Record<CoverId, Cover> = {
     leverage: 200,
     unit: "bike cover",
     trigger: "Theft (with a police report and the bike locked) and accidental damage to a pedal bicycle.",
+    minHKD: 20,
     pricing: { typicalHKD: 25, frequency: 0.008, avgClaimHKD: 1500, note: "Pedal bikes; locked theft or damage" },
   },
   helper: {
@@ -145,7 +153,7 @@ export const COVERS: Record<CoverId, Cover> = {
     leverage: 1500,
     unit: "fraud loss cover",
     trigger: "Unauthorised e-wallet or card transactions and reported online scams, with a police report.",
-    pricing: { typicalHKD: 10, frequency: 0.0003, avgClaimHKD: 15000, note: "≈1 in 300 users a year; losses usually hit the limit" },
+    pricing: { typicalHKD: 10, frequency: 0.0003, avgClaimShare: 1, note: "≈1 in 300 users a year; losses usually hit the limit" },
   },
 };
 
@@ -156,11 +164,11 @@ export const leverageOf = (id: CoverId, season: Season) => {
 
 export const coverFor = (id: CoverId, premiumHKD: number, season: Season) => Math.round(premiumHKD * leverageOf(id, season));
 
-/** Expected monthly claims cost and loss ratio at the cover's typical premium. */
-export const pricingCheck = (id: CoverId, season: Season = "typhoon") => {
-  const { typicalHKD, frequency, avgClaimHKD } = COVERS[id].pricing;
-  const cover = coverFor(id, typicalHKD, season);
-  const avgPaid = avgClaimHKD ?? cover;
+/** Expected monthly claims cost and loss ratio for a premium (the cover's typical premium by default). */
+export const pricingCheck = (id: CoverId, premiumHKD = COVERS[id].pricing.typicalHKD, season: Season = "typhoon") => {
+  const { frequency, avgClaimHKD, avgClaimShare = 1 } = COVERS[id].pricing;
+  const cover = coverFor(id, premiumHKD, season);
+  const avgPaid = avgClaimHKD ? Math.min(avgClaimHKD, cover) : cover * avgClaimShare;
   const expectedHKD = frequency * avgPaid;
-  return { typicalHKD, cover, avgPaid, expectedHKD, lossRatio: expectedHKD / typicalHKD };
+  return { typicalHKD: premiumHKD, cover, avgPaid, expectedHKD, lossRatio: expectedHKD / premiumHKD };
 };

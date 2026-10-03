@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalise } from "./ai";
-import { DEFAULT_QUESTIONS, matchKeywords, parseBudget } from "./profile";
+import { DEFAULT_QUESTIONS, matchKeywords } from "./profile";
 
 describe("questionnaire guard rails", () => {
   const input = { channel: "test", month: "April" };
@@ -35,11 +35,5 @@ describe("free-text parsing", () => {
     expect(matchKeywords("commute", "I ride a motorbike")).toBe("scooter");
     expect(matchKeywords("plans", "Flight to Osaka next month")).toBe("tripBooked");
     expect(matchKeywords("job", "something unusual")).toBe("office");
-  });
-
-  it("parses and clamps typed budgets", () => {
-    expect(parseBudget("about $95")).toBe(100);
-    expect(parseBudget("1000")).toBe(200);
-    expect(parseBudget("not sure")).toBeNull();
   });
 });

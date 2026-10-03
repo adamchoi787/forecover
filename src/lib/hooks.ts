@@ -73,7 +73,7 @@ export function useRebalance() {
     rebalanceInFlight = true;
     const s = useStore.getState();
     const persona = personaOf(s);
-    const { allocation, factors } = suggest(s.profile, nextContextOf(s)!, s.budget);
+    const { allocation, factors } = suggest(s.profile, nextContextOf(s)!, s.plan);
     askAI(
       "rebalance",
       { name: persona.name, month: persona.next.month, season: persona.next.season, trigger: persona.nextTrigger, current: s.current, suggested: allocation, factors },

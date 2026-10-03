@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CoverId } from "./covers";
 import type { Allocation, RiskFactor } from "./optimiser";
+import { PLANS, priceOf } from "./plans";
 import { TASKS, type TaskId } from "./prevention";
 import { CHOICE_KEYS, DEFAULT_QUESTIONS, isChoice, matchKeywords, type ChoiceKey, type Profile, type Question, type Season } from "./profile";
 
@@ -59,14 +60,14 @@ const factorReasons = (factors: RiskFactor[]) =>
 /** Saved replies: used in demo mode, offline, or whenever the live AI is slow or returns invalid JSON. */
 export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
   questionnaire: () => ({
-    intro: "Five quick taps and a budget. Pick the closest answer, or type your own.",
+    intro: "Five quick taps, then pick a plan. Choose the closest answer, or type your own.",
     questions: DEFAULT_QUESTIONS,
   }),
   interpret: ({ answers }) => ({
     answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, matchKeywords(k as ChoiceKey, v ?? "")])),
   }),
   onboard: ({ name, profile, factors }) => ({
-    message: `Thanks${name ? `, ${name}` : ""}. I've split your ${hkd(profile.budget)} across the ${factors.length} risks that matter most to you right now. You stay in control: nothing changes without your tap.`,
+    message: `Thanks${name ? `, ${name}` : ""}. I've split your ${PLANS[profile.plan].name} plan (${hkd(priceOf(profile.plan))}/month) across the ${factors.length} risks that matter most to you right now. You stay in control: nothing changes without your tap.`,
     reasons: factorReasons(factors),
   }),
   rebalance: ({ trigger, factors }) => ({

@@ -1,3 +1,5 @@
+import type { PlanId } from "./plans";
+
 export type Job = "rider" | "office" | "student" | "freelancer";
 export type Commute = "scooter" | "transit" | "bicycle" | "car";
 export type Devices = "workPhone" | "phoneLaptop" | "phone";
@@ -11,7 +13,7 @@ export interface Profile {
   devices: Devices;
   plans: Plans;
   home: Home;
-  budget: number;
+  plan: PlanId;
 }
 
 /** What the risk profiler knows about a billing cycle. */
@@ -21,8 +23,8 @@ export interface Context {
   plans: Plans;
 }
 
-/** Profile fields asked as multiple choice. The budget has its own question. */
-export type ChoiceKey = Exclude<keyof Profile, "budget">;
+/** Profile fields asked as multiple choice. The plan has its own question. */
+export type ChoiceKey = Exclude<keyof Profile, "plan">;
 export const CHOICE_KEYS: ChoiceKey[] = ["job", "commute", "devices", "plans", "home"];
 
 export interface Option {
@@ -75,16 +77,6 @@ export const DEFAULT_QUESTIONS: Question[] = [
   { key: "plans", prompt: "Anything coming up?", options: CHOICES.plans },
   { key: "home", prompt: "Who's at home?", options: CHOICES.home },
 ];
-
-export const BUDGET_OPTIONS = [50, 80, 120, 150];
-export const BUDGET_MIN = 40;
-export const BUDGET_MAX = 200;
-
-/** Free-text budgets ("about 100 bucks") become a whole HK$10 within range. */
-export const parseBudget = (text: string) => {
-  const n = Number(text.replace(/[^\d.]/g, ""));
-  return n ? Math.min(BUDGET_MAX, Math.max(BUDGET_MIN, Math.round(n / 10) * 10)) : null;
-};
 
 export const isChoice = (key: ChoiceKey, value: unknown): value is string => CHOICES[key].some((o) => o.value === value);
 

@@ -6,7 +6,7 @@ const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700"], varia
 
 export const metadata: Metadata = {
   title: "Forecover · Protection that sees what's coming",
-  description: "AI-native protection subscription: set a budget, AI aims it where the risk is, verified prevention earns rewards.",
+  description: "AI-native protection subscription: pick a plan, AI aims it where the risk is, verified prevention earns rewards.",
 };
 
 export const viewport: Viewport = {

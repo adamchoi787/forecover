@@ -4,6 +4,7 @@ import type { Allocation } from "./optimiser";
 import { TASKS } from "./prevention";
 import { CHOICES, CHOICE_KEYS, labelFor, type Profile, type Season } from "./profile";
 import type { Message } from "./kimi";
+import { PLANS, priceOf } from "./plans";
 
 const RULES = `You are Forecover, an AI protection assistant inside a partner app in Hong Kong.
 Rules:
@@ -58,7 +59,7 @@ Return {"answers": {key: value}} with one allowed value for every key the user a
     { role: "system", content: RULES },
     {
       role: "user",
-      content: `User ${name || "(new user)"} finished the onboarding questionnaire. Profile: ${describeProfile(profile)}. Budget HK$${profile.budget}/month.
+      content: `User ${name || "(new user)"} finished the onboarding questionnaire. Profile: ${describeProfile(profile)}. Plan: ${PLANS[profile.plan].name}, HK$${priceOf(profile.plan)}/month.
 Optimiser bundle:
 ${describeBundle(allocation, season)}
 Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.

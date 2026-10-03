@@ -1,6 +1,6 @@
 # Forecover
 
-**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Set a monthly budget, let AI aim it where the risk is right now, and earn rewards when you prevent losses.
+**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Pick a monthly plan, let AI aim it where the risk is right now, and earn rewards when you prevent losses.
 
 Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing insurance for an AI-native world*.
 
@@ -19,7 +19,18 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 
 After the bundle is proposed there is an identity-check placeholder (HKID or passport, plus the helper's document when helper cover is chosen). It is simulated and collects no ID data; production would hand off to the insurer's licensed eKYC provider.
 
-`/partner` is the partner console: KPIs, seasonal budget mix, unit economics, an interactive prevention test, responsible-AI controls, and a per-cover pricing check ("Do the numbers work?"). Figures are illustrative.
+`/partner` is the partner console: KPIs, plans, seasonal cover mix, unit economics, an interactive prevention test, responsible-AI controls, and a per-cover pricing check ("Do the numbers work?"). Figures are illustrative.
+
+## Plans
+
+| Plan | Price | Covers | For |
+| --- | --- | --- | --- |
+| Starter | HK$40/month | up to 2 | Students and part-timers |
+| Essential | HK$70/month or HK$17/week | up to 3 | Gig workers and renters |
+| Plus | HK$100/month | up to 4 | Young professionals and travellers |
+| Max | HK$150/month | up to 5, priority claims | Families and frequent travellers |
+
+Prices are fixed per plan (never set per person). The AI recommends a plan from the questionnaire answers and splits it across covers; the user chooses the plan and can change it any month (`src/lib/plans.ts`).
 
 ## Covers
 
@@ -35,11 +46,11 @@ After the bundle is proposed there is an identity-check placeholder (HKID or pas
 | MTR disruption | Automatic | 30 min+ disruption on your line at commute time (simulated feed) |
 | Scam & e-wallet fraud | Claim | Unauthorised transactions and reported scams |
 
-Each cover is priced so expected claims (claims per month × average paid) are 50–60% of premium at a typical premium. `src/lib/covers.test.ts` enforces 40–70% for every cover.
+Each cover is priced so expected claims (claims per month × average paid) are 50–60% of premium at a typical premium. Covers whose claim cost doesn't shrink with the limit (device, travel, bicycle, helper) have a minimum premium. `src/lib/covers.test.ts` enforces 40–70% at the typical premium and at most 70% at the minimum.
 
 ## How it works
 
-- **The optimiser sets numbers, the AI explains them.** `src/lib/optimiser.ts` splits the budget in proportion to risk weight (HK$5 steps, HK$10 minimum). It is deterministic and unit-tested. The AI never sets prices or amounts.
+- **The optimiser sets numbers, the AI explains them.** `src/lib/optimiser.ts` splits the plan price in proportion to risk weight (HK$5 steps, with per-cover minimums), up to the plan's cover count. It is deterministic and unit-tested. The AI never sets prices or amounts.
 - **AI (Kimi, OpenAI-compatible API)** handles the questionnaire, free-text interpretation, rebalance rationale, prevention photo checks and claim assessment through one server route, `src/app/api/ai/route.ts`. Every reply is validated with zod. A saved reply is used if the AI is slow, fails or is forced off.
 - **Trigger engine.** `src/app/api/weather/route.ts` proxies the HKO open-data warning summary (`warnsum`). The client polls it every minute. Simulated warnings use HKO's exact JSON format and the same parser (`src/lib/hko.ts`).
 - **Points and rewards.** Only verified actions earn points, capped at 25 a month so reward cost stays below the claims avoided. Points redeem for cash coupons (credited to the wallet) and merchant co-funded vouchers (`src/lib/rewards.ts`).
