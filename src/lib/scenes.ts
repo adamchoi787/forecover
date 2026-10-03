@@ -32,7 +32,7 @@ export interface Scene {
 export const SCENES: Scene[] = [
   {
     key: "1",
-    label: "Onboarding",
+    label: "Questionnaire",
     run: () => {
       store().reset();
       show("onboarding");
@@ -53,7 +53,7 @@ export const SCENES: Scene[] = [
   },
   { key: "6", label: "Device claim", run: () => (ensure(), show("claims")) },
   { key: "7", label: "Partner app", run: () => (ensure(), show("home", "embed")) },
-  { key: "8", label: "Traveller", run: () => (ensure("mei"), show("home")) },
+  { key: "8", label: "Traveller", run: () => (ensure("mary"), show("home")) },
 ];
 
 export const SHORTCUTS: Record<string, () => void> = {

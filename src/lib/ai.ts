@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { CoverId } from "./covers";
 import type { Allocation, RiskFactor } from "./optimiser";
 import { TASKS, type TaskId } from "./prevention";
-import type { Profile } from "./profile";
+import { CHOICE_KEYS, DEFAULT_QUESTIONS, isChoice, matchKeywords, type ChoiceKey, type Profile, type Question } from "./profile";
 
 /** Contracts shared by the client, the /api/ai route and the saved-reply fallbacks. */
 
@@ -14,6 +14,13 @@ const clamp = (min: number, max: number) => z.coerce.number().transform((n) => M
 const reasons = z.record(z.string(), text(200));
 
 export const outputs = {
+  questionnaire: z.object({
+    intro: text(160),
+    questions: z.array(
+      z.object({ key: z.enum(["job", "commute", "devices", "plans"]), prompt: text(80), options: z.array(z.object({ value: z.string(), label: text(32) })) }),
+    ),
+  }),
+  interpret: z.object({ answers: z.record(z.string(), z.string()) }),
   onboard: z.object({ message: text(400), reasons }),
   rebalance: z.object({ headline: text(90), rationale: text(300), reasons }),
   verify: z.object({ pass: z.boolean(), confidence: clamp(0, 1), reason: text(300) }),
@@ -28,7 +35,9 @@ export const outputs = {
 };
 
 export interface Inputs {
-  onboard: { name: string; profile: Profile; allocation: Allocation; factors: RiskFactor[] };
+  questionnaire: { channel: string; month: string };
+  interpret: { answers: Partial<Record<ChoiceKey, string>> };
+  onboard: { name: string; profile: Profile; allocation: Allocation; factors: RiskFactor[]; notes: string[] };
   rebalance: { name: string; month: string; trigger: string; current: Allocation; suggested: Allocation; factors: RiskFactor[] };
   verify: { taskId: TaskId; image: string };
   claim: { image: string; limitHKD: number };
@@ -49,6 +58,13 @@ const factorReasons = (factors: RiskFactor[]) =>
 
 /** Saved replies: used in demo mode, offline, or whenever the live AI is slow or returns invalid JSON. */
 export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
+  questionnaire: () => ({
+    intro: "Four quick taps and a budget. Pick the closest answer, or type your own.",
+    questions: DEFAULT_QUESTIONS,
+  }),
+  interpret: ({ answers }) => ({
+    answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, matchKeywords(k as ChoiceKey, v ?? "")])),
+  }),
   onboard: ({ name, profile, factors }) => ({
     message: `Thanks${name ? `, ${name}` : ""}. I've split your ${hkd(profile.budget)} across the ${factors.length} risks that matter most to you right now. You stay in control: nothing changes without your tap.`,
     reasons: factorReasons(factors),
@@ -72,10 +88,33 @@ export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
   }),
 };
 
-/** Ensures every cover in the bundle has a reason, filling gaps from the saved reply. */
+/** Keeps every AI reply inside what the app understands, filling any gaps from the saved reply. */
 export function normalise<T extends Task>(task: T, input: Inputs[T], data: Output<T>): Output<T> {
-  if (!("reasons" in data)) return data;
-  const saved = fallbacks[task](input) as { reasons: Record<string, string> };
-  const covers = Object.keys(saved.reasons);
-  return { ...data, reasons: Object.fromEntries(covers.map((c) => [c, data.reasons[c] || saved.reasons[c]])) };
+  const saved = fallbacks[task](input);
+
+  if (task === "questionnaire") {
+    const ai = data as Output<"questionnaire">;
+    const questions = DEFAULT_QUESTIONS.map((fallback): Question => {
+      const q = ai.questions.find((x) => x.key === fallback.key);
+      const options = (q?.options ?? []).filter(
+        (o, i, all) => isChoice(fallback.key, o.value) && all.findIndex((x) => x.value === o.value) === i,
+      );
+      return q && options.length >= 2 ? { key: fallback.key, prompt: q.prompt, options } : fallback;
+    });
+    return { intro: ai.intro, questions } as Output<T>;
+  }
+
+  if (task === "interpret") {
+    const ai = (data as Output<"interpret">).answers;
+    const offline = (saved as Output<"interpret">).answers;
+    const keys = CHOICE_KEYS.filter((k) => k in offline);
+    return { answers: Object.fromEntries(keys.map((k) => [k, isChoice(k, ai[k]) ? ai[k] : offline[k]])) } as Output<T>;
+  }
+
+  if ("reasons" in data) {
+    const fill = (saved as { reasons: Record<string, string> }).reasons;
+    return { ...data, reasons: Object.fromEntries(Object.keys(fill).map((c) => [c, data.reasons[c] || fill[c]])) };
+  }
+
+  return data;
 }

@@ -8,21 +8,21 @@ Built for the HKAI Hackathon, bolttech track: *Reinventing insurance for an AI-n
 
 | Scene | What happens |
 | --- | --- |
-| 1. Onboarding | Tap-to-answer chat. The optimiser proposes a bundle; the AI explains each cover in one line. |
+| 1. Questionnaire | A short multiple-choice questionnaire written by the AI for the channel the user came from. Any question also takes a typed answer, which the AI maps to the closest option. The optimiser proposes a bundle; the AI explains each cover in one line. |
 | 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
 | 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
 | 4. Prevention | Phone-case photo verified by AI vision raises the Protection Score and lowers next month's price (or adds cover). |
 | 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. |
 | 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. |
 | 7. Partner app | Forecover embedded in "DashGo", a fictional delivery platform. |
-| 8. Traveller | Mei, a young professional: device, travel and flight-delay cover that shifts when a trip is booked. |
+| 8. Traveller | Mary, a young professional: device, travel and flight-delay cover that shifts when a trip is booked. |
 
 `/partner` is the partner console: KPIs, seasonal budget mix, unit economics, an interactive prevention test, and responsible-AI controls. Figures are illustrative.
 
 ## How it works
 
 - **The optimiser sets numbers, the AI explains them.** `src/lib/optimiser.ts` splits the budget in proportion to risk weight (HK$5 steps, HK$10 minimum). It is deterministic and unit-tested. The AI never sets prices or amounts.
-- **AI (Kimi, OpenAI-compatible API)** handles conversation, rebalance rationale, prevention photo checks and claim assessment through one server route, `src/app/api/ai/route.ts`. Every reply is validated with zod. A saved reply is used if the AI is slow, fails or is forced off.
+- **AI (Kimi, OpenAI-compatible API)** handles the questionnaire, free-text interpretation, rebalance rationale, prevention photo checks and claim assessment through one server route, `src/app/api/ai/route.ts`. Every reply is validated with zod. A saved reply is used if the AI is slow, fails or is forced off.
 - **Trigger engine.** `src/app/api/weather/route.ts` proxies the HKO open-data warning summary (`warnsum`). The client polls it every minute. Simulated warnings use HKO's exact JSON format and the same parser (`src/lib/hko.ts`).
 - **Protection Score.** Only verified actions count. The discount is capped at 20% and the price never rises above budget (`src/lib/prevention.ts`).
 - **State.** Demo state lives in the browser (zustand + localStorage) and can be reset at any time.

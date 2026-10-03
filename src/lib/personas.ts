@@ -1,6 +1,6 @@
 import type { Context, Profile } from "./profile";
 
-export type PersonaId = "kaho" | "mei";
+export type PersonaId = "peter" | "mary";
 
 export interface Persona {
   id: PersonaId;
@@ -20,10 +20,10 @@ export interface Persona {
 }
 
 export const PERSONAS: Record<PersonaId, Persona> = {
-  kaho: {
-    id: "kaho",
-    name: "Ka-ho",
-    initials: "KH",
+  peter: {
+    id: "peter",
+    name: "Peter",
+    initials: "PC",
     age: 26,
     role: "Part-time food delivery rider",
     profile: { job: "rider", commute: "scooter", devices: "workPhone", plans: "none", budget: 80 },
@@ -34,9 +34,9 @@ export const PERSONAS: Record<PersonaId, Persona> = {
     walletHKD: 126.5,
     baseScore: 62,
   },
-  mei: {
-    id: "mei",
-    name: "Mei",
+  mary: {
+    id: "mary",
+    name: "Mary",
     initials: "MW",
     age: 29,
     role: "Marketing executive, frequent traveller",

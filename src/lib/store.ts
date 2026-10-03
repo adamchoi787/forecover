@@ -169,7 +169,7 @@ export const useStore = create<State>()(
         set((s) => ({ events: [{ at: now(), persona: s.personaId, kind, text }, ...s.events].slice(0, 50) }));
 
       return {
-        ...freshPersona("kaho"),
+        ...freshPersona("peter"),
         frame: "standalone",
         forceSaved: false,
         panelHidden: false,
@@ -190,7 +190,7 @@ export const useStore = create<State>()(
         presetOnboard: () => {
           const persona = PERSONAS[get().personaId];
           const { allocation, factors } = suggest(persona.profile, persona.current);
-          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, allocation, factors });
+          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, allocation, factors, notes: [] });
           set({ onboarded: true, budget: persona.profile.budget, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
         },
 
@@ -286,7 +286,9 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 1,
+      version: 2,
+      // Older saved demos used different persona ids; start fresh rather than migrate.
+      migrate: () => ({}) as State,
       storage: safeStorage,
       skipHydration: true,
       partialize: ({ toast, mobilePanel, ...rest }) => rest,

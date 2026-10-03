@@ -19,68 +19,92 @@ export interface Context {
   plans: Plans;
 }
 
-interface Option<T> {
-  value: T;
+/** Profile fields asked as multiple choice. The budget has its own question. */
+export type ChoiceKey = Exclude<keyof Profile, "budget">;
+export const CHOICE_KEYS: ChoiceKey[] = ["job", "commute", "devices", "plans"];
+
+export interface Option {
+  value: string;
   label: string;
 }
 
-export interface Question<K extends keyof Profile = keyof Profile> {
-  key: K;
+export interface Question {
+  key: ChoiceKey;
   prompt: string;
-  ack: string;
-  options: Option<Profile[K]>[];
+  options: Option[];
 }
 
-export const QUESTIONS: Question[] = [
-  {
-    key: "job",
-    prompt: "Hi, I'm Forecover. Let's find the cover that fits your month. What do you do for work?",
-    ack: "Got it.",
-    options: [
-      { value: "rider", label: "Delivery rider" },
-      { value: "office", label: "Office job" },
-      { value: "freelancer", label: "Freelancer" },
-      { value: "student", label: "Student" },
-    ],
-  },
-  {
-    key: "commute",
-    prompt: "How do you usually get around?",
-    ack: "Thanks.",
-    options: [
-      { value: "scooter", label: "Scooter" },
-      { value: "transit", label: "MTR & bus" },
-      { value: "bicycle", label: "Bicycle" },
-      { value: "car", label: "Car" },
-    ],
-  },
-  {
-    key: "devices",
-    prompt: "Which devices do you rely on?",
-    ack: "Noted.",
-    options: [
-      { value: "workPhone", label: "Phone for work" },
-      { value: "phoneLaptop", label: "Phone & laptop" },
-      { value: "phone", label: "Just my phone" },
-    ],
-  },
-  {
-    key: "plans",
-    prompt: "Anything coming up I should know about?",
-    ack: "Okay.",
-    options: [
-      { value: "none", label: "Nothing planned" },
-      { value: "travelOften", label: "I travel often" },
-      { value: "tripBooked", label: "Trip booked" },
-    ],
-  },
-  {
-    key: "budget",
-    prompt: "Last one: what monthly budget feels comfortable? You can change it any time.",
-    ack: "Perfect.",
-    options: [50, 80, 120, 150].map((value) => ({ value, label: `HK$${value}` })),
-  },
-] as Question[];
+/** Every value the optimiser understands, with a default label. AI-written questions may only use these. */
+export const CHOICES: Record<ChoiceKey, Option[]> = {
+  job: [
+    { value: "rider", label: "Delivery rider" },
+    { value: "office", label: "Office job" },
+    { value: "freelancer", label: "Freelancer" },
+    { value: "student", label: "Student" },
+  ],
+  commute: [
+    { value: "scooter", label: "Scooter" },
+    { value: "transit", label: "MTR & bus" },
+    { value: "bicycle", label: "Bicycle" },
+    { value: "car", label: "Car" },
+  ],
+  devices: [
+    { value: "workPhone", label: "Phone for work" },
+    { value: "phoneLaptop", label: "Phone & laptop" },
+    { value: "phone", label: "Just my phone" },
+  ],
+  plans: [
+    { value: "none", label: "Nothing planned" },
+    { value: "travelOften", label: "I travel often" },
+    { value: "tripBooked", label: "Trip booked" },
+  ],
+};
 
-export const labelFor = <K extends keyof Profile>(key: K, value: Profile[K]) =>
-  QUESTIONS.find((q) => q.key === key)?.options.find((o) => o.value === value)?.label ?? String(value);
+/** The saved questionnaire, used when the AI-written one is unavailable. */
+export const DEFAULT_QUESTIONS: Question[] = [
+  { key: "job", prompt: "What do you do for work?", options: CHOICES.job },
+  { key: "commute", prompt: "How do you usually get around?", options: CHOICES.commute },
+  { key: "devices", prompt: "Which devices do you rely on?", options: CHOICES.devices },
+  { key: "plans", prompt: "Anything coming up?", options: CHOICES.plans },
+];
+
+export const BUDGET_OPTIONS = [50, 80, 120, 150];
+export const BUDGET_MIN = 40;
+export const BUDGET_MAX = 200;
+
+/** Free-text budgets ("about 100 bucks") become a whole HK$10 within range. */
+export const parseBudget = (text: string) => {
+  const n = Number(text.replace(/[^\d.]/g, ""));
+  return n ? Math.min(BUDGET_MAX, Math.max(BUDGET_MIN, Math.round(n / 10) * 10)) : null;
+};
+
+export const isChoice = (key: ChoiceKey, value: unknown): value is string => CHOICES[key].some((o) => o.value === value);
+
+export const labelFor = (key: ChoiceKey, value: string) => CHOICES[key].find((o) => o.value === value)?.label ?? value;
+
+const KEYWORDS: Record<ChoiceKey, [RegExp, string][]> = {
+  job: [
+    [/deliver|rider|courier|foodpanda|keeta|deliveroo|lalamove/i, "rider"],
+    [/student|universit|college|school/i, "student"],
+    [/freelanc|self.?employ|gig|contract|uber|driver/i, "freelancer"],
+  ],
+  commute: [
+    [/scooter|motor|moped/i, "scooter"],
+    [/bicycle|cycl|bike/i, "bicycle"],
+    [/car|drive|taxi/i, "car"],
+  ],
+  devices: [
+    [/laptop|computer|macbook|ipad|tablet|camera/i, "phoneLaptop"],
+    [/work|job|deliver|order/i, "workPhone"],
+  ],
+  plans: [
+    [/book|flight|ticket|next (week|month)/i, "tripBooked"],
+    [/travel|abroad|trip|holiday/i, "travelOften"],
+  ],
+};
+
+const DEFAULTS: Record<ChoiceKey, string> = { job: "office", commute: "transit", devices: "phone", plans: "none" };
+
+/** Offline interpretation of a free-text answer; the live AI does this better. */
+export const matchKeywords = (key: ChoiceKey, text: string) =>
+  KEYWORDS[key].find(([pattern]) => pattern.test(text))?.[1] ?? DEFAULTS[key];

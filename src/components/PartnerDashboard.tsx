@@ -90,10 +90,10 @@ export function PartnerDashboard() {
 const MIX_ORDER: CoverId[] = ["weatherIncome", "device", "accident"];
 
 function SeasonMix() {
-  const kaho = PERSONAS.kaho;
+  const peter = PERSONAS.peter;
   const rows: { label: string; allocation: Allocation }[] = [
-    { label: `Dry season (${kaho.current.month})`, allocation: suggest(kaho.profile, kaho.current).allocation },
-    { label: `Typhoon season (${kaho.next.month})`, allocation: suggest(kaho.profile, kaho.next).allocation },
+    { label: `Dry season (${peter.current.month})`, allocation: suggest(peter.profile, peter.current).allocation },
+    { label: `Typhoon season (${peter.next.month})`, allocation: suggest(peter.profile, peter.next).allocation },
   ];
 
   return (

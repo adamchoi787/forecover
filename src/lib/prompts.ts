@@ -2,7 +2,7 @@ import type { Inputs, Task } from "./ai";
 import { COVERS, coverFor } from "./covers";
 import type { Allocation } from "./optimiser";
 import { TASKS } from "./prevention";
-import { labelFor, type Profile } from "./profile";
+import { CHOICES, CHOICE_KEYS, labelFor, type Profile } from "./profile";
 import type { Message } from "./kimi";
 
 const RULES = `You are Forecover, an AI protection assistant inside a partner app in Hong Kong.
@@ -13,8 +13,10 @@ Rules:
 - Never use or mention age, gender, ethnicity, religion or district.
 - Reply with a single JSON object only, matching the schema given.`;
 
-const describeProfile = (p: Profile) =>
-  (["job", "commute", "devices", "plans"] as const).map((k) => `${k}: ${labelFor(k, p[k])}`).join("; ");
+const describeProfile = (p: Profile) => CHOICE_KEYS.map((k) => `${k}: ${labelFor(k, p[k])}`).join("; ");
+
+const describeChoices = () =>
+  CHOICE_KEYS.map((k) => `- ${k}: ${CHOICES[k].map((o) => `${o.value} (${o.label})`).join(", ")}`).join("\n");
 
 const describeBundle = (a: Allocation) =>
   Object.entries(a)
@@ -27,15 +29,39 @@ const describeBundle = (a: Allocation) =>
 const image = (url: string) => ({ type: "image_url" as const, image_url: { url } });
 
 export const prompts: { [T in Task]: (input: Inputs[T]) => Message[] } = {
-  onboard: ({ name, profile, allocation, factors }) => [
+  questionnaire: ({ channel, month }) => [
     { role: "system", content: RULES },
     {
       role: "user",
-      content: `User ${name || "(new user)"} finished onboarding. Profile: ${describeProfile(profile)}. Budget HK$${profile.budget}/month.
+      content: `Write a short multiple-choice onboarding questionnaire for a new user arriving from: ${channel}. It is ${month} in Hong Kong.
+Ask exactly one question per key below, in this order. Use only the listed values; pick the 2-4 most relevant for this audience, most likely first, and write your own short label for each.
+${describeChoices()}
+Users can always type their own answer, so do not add an "Other" option.
+Return {"intro": string (one sentence, max 18 words, friendly, says it takes seconds), "questions": [{"key": string, "prompt": string (max 9 words), "options": [{"value": string, "label": string (max 4 words)}]}]}.`,
+    },
+  ],
+
+  interpret: ({ answers }) => [
+    { role: "system", content: RULES },
+    {
+      role: "user",
+      content: `A user typed their own answers to an insurance questionnaire. Map each to the closest allowed value.
+Allowed values:
+${describeChoices()}
+User answers: ${JSON.stringify(answers)}
+Return {"answers": {key: value}} with one allowed value for every key the user answered.`,
+    },
+  ],
+
+  onboard: ({ name, profile, allocation, factors, notes }) => [
+    { role: "system", content: RULES },
+    {
+      role: "user",
+      content: `User ${name || "(new user)"} finished the onboarding questionnaire. Profile: ${describeProfile(profile)}. Budget HK$${profile.budget}/month.
 Optimiser bundle:
 ${describeBundle(allocation)}
 Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.
-Return {"message": string (2 short sentences: summarise the bundle and remind them they approve every change), "reasons": {coverId: string (one sentence, max 16 words, why this cover matters for them now; do not repeat any numbers)}} with a key for every cover in the bundle.`,
+${notes.length ? `In their own words they said: ${notes.map((n) => `"${n}"`).join(", ")}. Acknowledge this briefly if relevant.\n` : ""}Return {"message": string (2 short sentences: summarise the bundle and remind them they approve every change), "reasons": {coverId: string (one sentence, max 16 words, why this cover matters for them now; do not repeat any numbers)}} with a key for every cover in the bundle.`,
     },
   ],
 
