@@ -197,7 +197,8 @@ export function normalise<T extends Task>(task: T, input: Inputs[T], data: Outpu
   if (task === "propose") {
     const { covers } = input as Inputs["propose"];
     const p = data as Output<"propose">;
-    return (covers.includes(p.cover as CoverId) ? p : { ...p, verifiable: false, reason: "This doesn't protect any of your current covers, so it can't earn a reward." }) as Output<T>;
+    if (!covers.includes(p.cover as CoverId)) return { ...p, verifiable: false, reason: "This doesn't protect any of your current covers, so it can't earn a reward." } as Output<T>;
+    return { ...p, reason: p.reason || (p.verifiable ? "We can check this with one photo." : "We can't check this with a photo.") } as Output<T>;
   }
 
   if ("reasons" in data) {
