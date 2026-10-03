@@ -1,0 +1,320 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { fallbacks, type Output, type Source } from "./ai";
+import { coverFor } from "./covers";
+import { withinHours, type Trigger, type TriggerKind } from "./hko";
+import { suggest, type Allocation } from "./optimiser";
+import { PERSONAS, type PersonaId } from "./personas";
+import { bonusOf, rewardOf, scoreOf, type TaskId } from "./prevention";
+import type { Context, Plans, Profile } from "./profile";
+
+export type Screen = "onboarding" | "home" | "plan" | "prevent" | "claims";
+export type Frame = "standalone" | "embed";
+export type RewardMode = "price" | "cover";
+
+export interface Rebalance {
+  headline: string;
+  rationale: string;
+  reasons: Record<string, string>;
+  source: Source;
+}
+
+export interface Verified {
+  taskId: TaskId;
+  cycle: number;
+  reason: string;
+  source: Source | "device";
+  at: string;
+}
+
+export interface Payout {
+  id: string;
+  label: string;
+  amount: number;
+  issueTime: string;
+  paidAt: string;
+  source: "live" | "simulated";
+}
+
+export interface Claim extends Output<"claim"> {
+  id: string;
+  at: string;
+  payout: number;
+  source: Source;
+}
+
+export interface LogEvent {
+  at: string;
+  persona: PersonaId;
+  kind: "plan" | "prevention" | "payout" | "claim" | "onboard";
+  text: string;
+}
+
+/** What last cycle's prevention rewards bought for this cycle. */
+interface Applied {
+  mode: RewardMode;
+  discount: number;
+  bonus: Allocation;
+}
+
+interface Toast {
+  title: string;
+  body: string;
+  tone: "payout" | "info";
+}
+
+interface PersonaState {
+  personaId: PersonaId;
+  onboarded: boolean;
+  profile: Profile;
+  cycle: 0 | 1;
+  budget: number;
+  current: Allocation;
+  reasons: Record<string, string>;
+  aiMessage: string;
+  next: { budget: number; allocation: Allocation } | null;
+  rebalance: Rebalance | null;
+  verified: Verified[];
+  rewardMode: RewardMode;
+  applied: Applied;
+  wallet: number;
+  payouts: Payout[];
+  claims: Claim[];
+  seenTriggers: string[];
+  screen: Screen;
+}
+
+interface State extends PersonaState {
+  frame: Frame;
+  forceSaved: boolean;
+  panelHidden: boolean;
+  simulated: { kind: TriggerKind; issueTime: string } | null;
+  lastSource: Source | null;
+  events: LogEvent[];
+  toast: Toast | null;
+  mobilePanel: boolean;
+  /** Bumped on reset or persona switch so screens remount with fresh local state. */
+  epoch: number;
+
+  selectPersona: (id: PersonaId) => void;
+  finishOnboarding: (r: { profile: Profile; allocation: Allocation; reasons: Record<string, string>; message: string; source: Source }) => void;
+  presetOnboard: () => void;
+  setRebalance: (r: Rebalance) => void;
+  confirmNext: (budget: number, allocation: Allocation) => void;
+  keepCurrent: () => void;
+  advanceCycle: () => void;
+  setRewardMode: (m: RewardMode) => void;
+  verifyTask: (taskId: TaskId, reason: string, source: Verified["source"]) => void;
+  pay: (trigger: Trigger, source: Payout["source"]) => void;
+  addClaim: (result: Output<"claim">, source: Source, limit: number) => void;
+  setScreen: (s: Screen) => void;
+  setFrame: (f: Frame) => void;
+  setForceSaved: (v: boolean) => void;
+  togglePanel: () => void;
+  setMobilePanel: (open: boolean) => void;
+  simulate: (kind: TriggerKind | null) => void;
+  noteSource: (s: Source) => void;
+  dismissToast: () => void;
+  reset: () => void;
+}
+
+const freshPersona = (id: PersonaId): PersonaState => ({
+  personaId: id,
+  onboarded: false,
+  profile: PERSONAS[id].profile,
+  cycle: 0,
+  budget: PERSONAS[id].profile.budget,
+  current: {},
+  reasons: {},
+  aiMessage: "",
+  next: null,
+  rebalance: null,
+  verified: [],
+  rewardMode: "price",
+  applied: { mode: "price", discount: 0, bonus: {} },
+  wallet: PERSONAS[id].walletHKD,
+  payouts: [],
+  claims: [],
+  seenTriggers: [],
+  screen: "onboarding",
+});
+
+const now = () => new Date().toISOString();
+
+/** Storage that never throws (private windows, blocked site data). */
+const safeStorage = createJSONStorage(() => ({
+  getItem: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  setItem: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {}
+  },
+  removeItem: (k: string) => {
+    try {
+      localStorage.removeItem(k);
+    } catch {}
+  },
+}));
+
+export const useStore = create<State>()(
+  persist(
+    (set, get) => {
+      const log = (kind: LogEvent["kind"], text: string) =>
+        set((s) => ({ events: [{ at: now(), persona: s.personaId, kind, text }, ...s.events].slice(0, 50) }));
+
+      return {
+        ...freshPersona("kaho"),
+        frame: "standalone",
+        forceSaved: false,
+        panelHidden: false,
+        simulated: null,
+        lastSource: null,
+        events: [],
+        toast: null,
+        mobilePanel: false,
+        epoch: 0,
+
+        selectPersona: (id) => set((s) => ({ ...freshPersona(id), simulated: null, toast: null, epoch: s.epoch + 1 })),
+
+        finishOnboarding: ({ profile, allocation, reasons, message, source }) => {
+          set({ onboarded: true, profile, budget: profile.budget, current: allocation, reasons, aiMessage: message, lastSource: source, screen: "home" });
+          log("onboard", `${PERSONAS[get().personaId].name} subscribed at HK$${profile.budget}/month`);
+        },
+
+        presetOnboard: () => {
+          const persona = PERSONAS[get().personaId];
+          const { allocation, factors } = suggest(persona.profile, persona.current);
+          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, allocation, factors });
+          set({ onboarded: true, budget: persona.profile.budget, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
+        },
+
+        setRebalance: (rebalance) => set({ rebalance, lastSource: rebalance.source }),
+
+        confirmNext: (budget, allocation) => {
+          set({ next: { budget, allocation }, screen: "home", toast: { title: "Plan confirmed", body: "Your new split starts next cycle, never mid-event.", tone: "info" } });
+          log("plan", `${PERSONAS[get().personaId].name} confirmed next month's split`);
+        },
+
+        keepCurrent: () => {
+          const { budget, current } = get();
+          set({ next: { budget, allocation: current }, screen: "home" });
+        },
+
+        advanceCycle: () => {
+          const s = get();
+          if (s.cycle === 1) return;
+          const persona = PERSONAS[s.personaId];
+          const done = s.verified.filter((v) => v.cycle === 0).map((v) => v.taskId);
+          const suggested = suggest(s.profile, nextContextOf(s)!, s.budget);
+          const next = s.next ?? { budget: s.budget, allocation: suggested.allocation };
+          set({
+            cycle: 1,
+            budget: next.budget,
+            current: next.allocation,
+            reasons:
+              s.rebalance?.reasons ??
+              fallbacks.rebalance({ name: persona.name, month: "", trigger: "", current: s.current, suggested: next.allocation, factors: suggested.factors }).reasons,
+            next: null,
+            applied: {
+              mode: s.rewardMode,
+              discount: s.rewardMode === "price" ? rewardOf(s.budget, done) : 0,
+              bonus: s.rewardMode === "cover" ? bonusOf(s.budget, done) : {},
+            },
+          });
+        },
+
+        setRewardMode: (rewardMode) => set({ rewardMode }),
+
+        verifyTask: (taskId, reason, source) => {
+          set((s) => ({
+            verified: [...s.verified, { taskId, cycle: s.cycle, reason, source, at: now() }],
+            lastSource: source === "device" ? s.lastSource : source,
+          }));
+          log("prevention", `Verified prevention task: ${taskId}`);
+        },
+
+        pay: (trigger, source) => {
+          const s = get();
+          const id = `${trigger.code}@${trigger.issueTime}`;
+          if (!s.onboarded || s.seenTriggers.includes(id)) return;
+          set({ seenTriggers: [...s.seenTriggers, id] });
+
+          const persona = PERSONAS[s.personaId];
+          const premium = (s.current.weatherIncome ?? 0) + (s.applied.bonus.weatherIncome ?? 0);
+          if (premium <= 0) return;
+          if (!withinHours(trigger.issueTime, persona.workingHours)) {
+            set({ toast: { title: `${trigger.label} issued`, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
+            return;
+          }
+
+          const amount = coverFor("weatherIncome", premium);
+          // Simulated signals may be stamped earlier in the day; keep their timeline realistic.
+          const paidAt = source === "simulated" ? new Date(Date.parse(trigger.issueTime) + 2000).toISOString() : now();
+          const payout: Payout = { id, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source };
+          set({
+            payouts: [payout, ...s.payouts],
+            wallet: s.wallet + amount,
+            toast: { title: `HK$${amount} paid to your wallet`, body: `${trigger.label} is in force during your working hours. No claim form needed.`, tone: "payout" },
+          });
+          log("payout", `Automatic payout HK$${amount} (${trigger.label})`);
+        },
+
+        addClaim: (result, source, limit) => {
+          const payout = result.decision === "approve" ? Math.min(result.estimateHKD, limit) : 0;
+          const claim: Claim = { ...result, id: crypto.randomUUID(), at: now(), payout, source };
+          set((s) => ({ claims: [claim, ...s.claims], wallet: s.wallet + payout, lastSource: source }));
+          log("claim", payout ? `Device claim approved: HK$${payout}` : "Device claim referred to a human handler");
+        },
+
+        setScreen: (screen) => set({ screen }),
+        setFrame: (frame) => set({ frame }),
+        setForceSaved: (forceSaved) => set({ forceSaved }),
+        togglePanel: () => set((s) => ({ panelHidden: !s.panelHidden })),
+        setMobilePanel: (mobilePanel) => set({ mobilePanel }),
+        simulate: (kind) => set({ simulated: kind ? { kind, issueTime: simulatedIssueTime(get().personaId) } : null }),
+        noteSource: (lastSource) => set({ lastSource }),
+        dismissToast: () => set({ toast: null }),
+        reset: () =>
+          set((s) => ({ ...freshPersona(s.personaId), frame: "standalone", simulated: null, toast: null, lastSource: null, epoch: s.epoch + 1 })),
+      };
+    },
+    {
+      name: "forecover-demo",
+      version: 1,
+      storage: safeStorage,
+      skipHydration: true,
+      partialize: ({ toast, mobilePanel, ...rest }) => rest,
+    },
+  ),
+);
+
+/** Simulated signals are stamped inside working hours so the demo works at any time of day. */
+function simulatedIssueTime(id: PersonaId) {
+  const date = new Date();
+  if (withinHours(date.toISOString(), PERSONAS[id].workingHours)) return date.toISOString();
+  const today = date.toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" });
+  return new Date(`${today}T14:05:00+08:00`).toISOString();
+}
+
+/* Derived values */
+
+export const personaOf = (s: State) => PERSONAS[s.personaId];
+
+/** The user's own plans, upgraded to "trip booked" when the persona's story books one next month. */
+const withPlans = (ctx: Context, own: Plans): Context => ({ ...ctx, plans: own !== "none" && ctx.plans === "tripBooked" ? "tripBooked" : own });
+
+export const contextOf = (s: State): Context => withPlans(s.cycle === 0 ? personaOf(s).current : personaOf(s).next, s.profile.plans);
+
+export const nextContextOf = (s: State): Context | null => (s.cycle === 0 ? withPlans(personaOf(s).next, s.profile.plans) : null);
+
+export const scoreOfState = (s: State) => scoreOf(personaOf(s).baseScore, s.verified.map((v) => v.taskId));
+
+export const doneThisCycle = (s: State) => s.verified.filter((v) => v.cycle === s.cycle).map((v) => v.taskId);
+
+export const priceOf = (s: State) => s.budget - s.applied.discount;

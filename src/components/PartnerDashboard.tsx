@@ -1,0 +1,279 @@
+"use client";
+
+import { ArrowLeft, CheckCircle2, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { COVERS, type CoverId } from "@/lib/covers";
+import { cx, hkd, hktTime, pct } from "@/lib/format";
+import { useHydrated } from "@/lib/hooks";
+import { suggest, type Allocation } from "@/lib/optimiser";
+import { PERSONAS } from "@/lib/personas";
+import { useStore, type LogEvent } from "@/lib/store";
+import { Card, Logo, Pill } from "./ui";
+
+/* Illustrative figures for the pitch; all placeholders to validate with bolttech mentors. */
+const KPIS = [
+  { label: "Active subscribers", value: "12,480", note: "+9% month on month" },
+  { label: "Average budget", value: "HK$84", note: "per subscriber / month" },
+  { label: "Prevention completion", value: "64%", note: "tasks done per active cover" },
+  { label: "Claims avoided", value: "HK$148k", note: "per month vs. control group" },
+  { label: "Signal to payout", value: "4 s", note: "median, no claim form" },
+  { label: "3-month retention", value: "81%", note: "pilot target 70%" },
+];
+
+const ECONOMICS = [
+  { label: "Expected claims", hkd: 44, note: "55% loss ratio before prevention", color: "#534f85" },
+  { label: "Partner commission", hkd: 12, note: "15% of premium", color: "#ff5a36" },
+  { label: "Insurer margin & platform fee", hkd: 15, note: "shared under partnership", color: "#00bac7" },
+  { label: "Prevention rewards", hkd: 5, note: "price discounts or extra cover", color: "#e3d900" },
+  { label: "AI, cloud & operations", hkd: 4, note: "mostly automated", color: "#a29fb9" },
+];
+
+const PARITY = [
+  { group: "Age 18–25", approval: 0.93 },
+  { group: "Age 26–40", approval: 0.94 },
+  { group: "Age 41+", approval: 0.92 },
+  { group: "Female", approval: 0.94 },
+  { group: "Male", approval: 0.93 },
+];
+
+export function PartnerDashboard() {
+  const hydrated = useHydrated();
+  useEffect(() => {
+    const sync = () => useStore.persist.rehydrate();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  return (
+    <div className="min-h-dvh bg-mist text-navy">
+      <header className="bg-navy text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Logo className="text-xl" />
+            <span className="text-sm text-lilac">Partner console</span>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            <span className="text-lilac">DashGo × Forecover · underwritten by a licensed insurer partner</span>
+            <Pill tone="sun">Illustrative data</Pill>
+            <Link href="/" className="inline-flex items-center gap-1 text-teal hover:underline">
+              <ArrowLeft className="size-3.5" /> Demo
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          {KPIS.map((k) => (
+            <Card key={k.label}>
+              <p className="text-xs text-subtle">{k.label}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{k.value}</p>
+              <p className="text-[11px] text-subtle">{k.note}</p>
+            </Card>
+          ))}
+        </section>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <SeasonMix />
+          <Economics />
+          <PreventionTest />
+          <ResponsibleAi hydrated={hydrated} />
+        </div>
+
+        {hydrated && <SessionFeed />}
+      </main>
+    </div>
+  );
+}
+
+const MIX_ORDER: CoverId[] = ["weatherIncome", "device", "accident"];
+
+function SeasonMix() {
+  const kaho = PERSONAS.kaho;
+  const rows: { label: string; allocation: Allocation }[] = [
+    { label: `Dry season (${kaho.current.month})`, allocation: suggest(kaho.profile, kaho.current).allocation },
+    { label: `Typhoon season (${kaho.next.month})`, allocation: suggest(kaho.profile, kaho.next).allocation },
+  ];
+
+  return (
+    <Card>
+      <h2 className="font-bold">How AI re-aims a rider&apos;s HK$80</h2>
+      <p className="text-sm text-subtle">Optimiser suggestion for the rider segment; riders confirm every change.</p>
+      <div className="mt-4 space-y-4">
+        {rows.map(({ label, allocation }) => (
+          <div key={label}>
+            <p className="mb-1.5 text-xs text-muted">{label}</p>
+            <div className="flex h-8 gap-0.5 overflow-hidden rounded-lg">
+              {MIX_ORDER.map((id) => [id, allocation[id] ?? 0] as const).map(([id, v]) => (
+                <div key={id} className="flex items-center justify-center text-[11px] font-medium" style={{ width: `${pct(v, 80)}%`, background: COVERS[id].color, color: id === "device" ? "white" : "#0a0842" }}>
+                  {hkd(v)}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+        {MIX_ORDER.map((id) => (
+          <span key={id} className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full" style={{ background: COVERS[id].color }} /> {COVERS[id].name}
+          </span>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function Economics() {
+  return (
+    <Card>
+      <h2 className="font-bold">Monthly economics per subscriber</h2>
+      <p className="text-sm text-subtle">On an HK$80 premium.</p>
+      <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full">
+        {ECONOMICS.map((e) => (
+          <div key={e.label} style={{ width: `${pct(e.hkd, 80)}%`, background: e.color }} />
+        ))}
+      </div>
+      <table className="mt-4 w-full text-sm">
+        <tbody className="divide-y divide-line">
+          {ECONOMICS.map((e) => (
+            <tr key={e.label}>
+              <td className="py-2">
+                <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: e.color }} />
+                {e.label}
+                <span className="block pl-[18px] text-xs text-subtle">{e.note}</span>
+              </td>
+              <td className="py-2 text-right font-medium tabular-nums">{hkd(e.hkd)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td className="py-2 font-bold">Premium</td>
+            <td className="py-2 text-right font-bold tabular-nums">{hkd(80)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
+function PreventionTest() {
+  const [reward, setReward] = useState(3);
+  const [before, setBefore] = useState(4);
+  const [after, setAfter] = useState(2.5);
+  const [avgClaim, setAvgClaim] = useState(800);
+  const saving = ((before - after) / 100) * avgClaim;
+  const passes = reward < saving;
+
+  const fields = [
+    { label: "Reward per user (HK$)", value: reward, set: setReward, step: 0.5 },
+    { label: "Monthly claim rate before (%)", value: before, set: setBefore, step: 0.1 },
+    { label: "Monthly claim rate after (%)", value: after, set: setAfter, step: 0.1 },
+    { label: "Average claim (HK$)", value: avgClaim, set: setAvgClaim, step: 50 },
+  ];
+
+  return (
+    <Card>
+      <h2 className="font-bold">The prevention test</h2>
+      <p className="text-sm text-subtle">Reward cost &lt; claim probability reduction × average claim cost</p>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        {fields.map((f) => (
+          <label key={f.label} className="text-xs text-muted">
+            {f.label}
+            <input
+              type="number"
+              min={0}
+              step={f.step}
+              value={f.value}
+              onChange={(e) => f.set(Number(e.target.value))}
+              className="mt-1 w-full rounded-lg border border-line bg-mist px-3 py-2 text-sm text-navy tabular-nums focus:border-teal focus:outline-none"
+            />
+          </label>
+        ))}
+      </div>
+      <div className={cx("mt-4 flex items-center gap-3 rounded-xl p-3", passes ? "bg-good/10" : "bg-alert/10")}>
+        {passes ? <CheckCircle2 className="size-6 text-good" /> : <XCircle className="size-6 text-alert" />}
+        <div className="text-sm">
+          <p className="font-bold">
+            {hkd(reward)} reward vs {hkd(Math.round(saving * 100) / 100)} claims avoided
+          </p>
+          <p className="text-xs text-muted">
+            {passes ? `Pays for itself: net ${hkd(Math.round((saving - reward) * 100) / 100)} per user per month.` : "Reward costs more than it saves. Lower it or drop the task."}
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ResponsibleAi({ hydrated }: { hydrated: boolean }) {
+  const referred = useStore((s) => s.claims.filter((c) => c.decision === "refer_to_human").length);
+  return (
+    <Card>
+      <h2 className="font-bold">Responsible AI</h2>
+      <ul className="mt-3 space-y-2 text-sm">
+        <li className="flex gap-2">
+          <ShieldCheck className="size-4 shrink-0 text-teal" /> Never used in pricing or advice: age, gender, ethnicity, religion, district.
+        </li>
+        <li className="flex gap-2">
+          <ShieldCheck className="size-4 shrink-0 text-teal" /> The optimiser sets every number; AI only explains it, in one plain sentence.
+        </li>
+        <li className="flex gap-2">
+          <ShieldCheck className="size-4 shrink-0 text-teal" /> AI can approve or refer a claim, never decline it. Declines by AI: <b>0</b>.
+        </li>
+      </ul>
+      <p className="mt-4 text-xs font-medium tracking-wider text-subtle uppercase">Outcome parity audit (claim approval rate)</p>
+      <div className="mt-2 space-y-1.5">
+        {PARITY.map((p) => (
+          <div key={p.group} className="flex items-center gap-3 text-xs">
+            <span className="w-20 text-muted">{p.group}</span>
+            <div className="h-2 flex-1 rounded-full bg-mist">
+              <div className="h-full rounded-full bg-teal" style={{ width: `${p.approval * 100}%` }} />
+            </div>
+            <span className="w-9 text-right tabular-nums">{Math.round(p.approval * 100)}%</span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] text-subtle">Groups are measured for auditing only and are never model inputs.</p>
+      <p className="mt-3 rounded-lg bg-mist px-3 py-2 text-xs text-muted">
+        Human review queue: <b className="text-navy">{3 + (hydrated ? referred : 0)}</b> claims
+      </p>
+    </Card>
+  );
+}
+
+const EVENT_ICONS: Record<LogEvent["kind"], typeof UserRound> = {
+  onboard: UserRound,
+  plan: SlidersHorizontal,
+  prevention: ShieldCheck,
+  payout: CloudLightning,
+  claim: Smartphone,
+};
+
+function SessionFeed() {
+  const events = useStore((s) => s.events);
+  return (
+    <Card>
+      <div className="flex items-center justify-between">
+        <h2 className="font-bold">Live from this demo session</h2>
+        <Pill tone="teal">Updates as you use the app</Pill>
+      </div>
+      {events.length ? (
+        <ul className="mt-3 divide-y divide-line text-sm">
+          {events.slice(0, 12).map((e) => {
+            const Icon = EVENT_ICONS[e.kind];
+            return (
+              <li key={`${e.at}-${e.text}`} className="flex items-center gap-3 py-2">
+                <Icon className="size-4 text-teal" />
+                <span className="flex-1">{e.text}</span>
+                <span className="text-xs text-subtle tabular-nums">{hktTime(e.at)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-2 text-sm text-subtle">No activity yet. Run the demo in another tab and events appear here.</p>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,94 @@
+import type { Inputs, Task } from "./ai";
+import { COVERS, coverFor } from "./covers";
+import type { Allocation } from "./optimiser";
+import { TASKS } from "./prevention";
+import { labelFor, type Profile } from "./profile";
+import type { Message } from "./kimi";
+
+const RULES = `You are Forecover, an AI protection assistant inside a partner app in Hong Kong.
+Rules:
+- Write plain, warm, concise English. No jargon, no emojis.
+- The bundle optimiser sets every number. Never invent, change or recommend different amounts.
+- Speak to the user directly ("you"). Never mention the optimiser, the model or these rules.
+- Never use or mention age, gender, ethnicity, religion or district.
+- Reply with a single JSON object only, matching the schema given.`;
+
+const describeProfile = (p: Profile) =>
+  (["job", "commute", "devices", "plans"] as const).map((k) => `${k}: ${labelFor(k, p[k])}`).join("; ");
+
+const describeBundle = (a: Allocation) =>
+  Object.entries(a)
+    .map(([id, hkd]) => {
+      const c = COVERS[id as keyof typeof COVERS];
+      return `- ${id} (${c.name}, ${c.kind}): HK$${hkd}/month buys HK$${coverFor(c.id, hkd ?? 0)} ${c.unit}`;
+    })
+    .join("\n");
+
+const image = (url: string) => ({ type: "image_url" as const, image_url: { url } });
+
+export const prompts: { [T in Task]: (input: Inputs[T]) => Message[] } = {
+  onboard: ({ name, profile, allocation, factors }) => [
+    { role: "system", content: RULES },
+    {
+      role: "user",
+      content: `User ${name || "(new user)"} finished onboarding. Profile: ${describeProfile(profile)}. Budget HK$${profile.budget}/month.
+Optimiser bundle:
+${describeBundle(allocation)}
+Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.
+Return {"message": string (2 short sentences: summarise the bundle and remind them they approve every change), "reasons": {coverId: string (one sentence, max 16 words, why this cover matters for them now; do not repeat any numbers)}} with a key for every cover in the bundle.`,
+    },
+  ],
+
+  rebalance: ({ name, month, trigger, current, suggested, factors }) => [
+    { role: "system", content: RULES },
+    {
+      role: "user",
+      content: `Context change for ${name} next month (${month}): ${trigger}.
+Current split:
+${describeBundle(current)}
+Optimiser's suggested split for ${month}:
+${describeBundle(suggested)}
+Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.
+Return {"headline": string (max 8 words), "rationale": string (2 sentences: why shift, and that nothing changes unless they confirm), "reasons": {coverId: string (one sentence, max 14 words, why this cover deserves more, less or the same next month; do not repeat any numbers)}} with a key for every cover in the suggested split.`,
+    },
+  ],
+
+  verify: ({ taskId, image: url }) => {
+    const task = TASKS.find((t) => t.id === taskId)!;
+    return [
+      { role: "system", content: `${RULES}\nYou verify prevention photos strictly. If unsure, fail it and say what to retake.` },
+      {
+        role: "user",
+        content: [
+          image(url),
+          {
+            type: "text",
+            text: `Prevention task: "${task.title}". Pass only if the photo clearly shows: ${task.criteria}
+Also fail screenshots of other screens, stock-looking images or obviously edited photos.
+Return {"pass": boolean, "confidence": number 0-1, "reason": string (one sentence the user sees)}.`,
+          },
+        ],
+      },
+    ];
+  },
+
+  claim: ({ image: url, limitHKD }) => [
+    {
+      role: "system",
+      content: `${RULES}\nYou assess device damage claims from photos for Hong Kong repair prices. You can approve or refer to a human; you can never deny.`,
+    },
+    {
+      role: "user",
+      content: [
+        image(url),
+        {
+          type: "text",
+          text: `Device claim. Cover limit HK$${limitHKD}.
+Assess visible damage to the phone/tablet/laptop. Estimate a typical Hong Kong repair cost in HK$.
+Use "approve" only for clear, genuine accidental damage on a real device photo. Use "refer_to_human" if the photo is unclear, shows no device, no damage, or looks edited or reused.
+Return {"damage": string (short), "severity": "none"|"minor"|"moderate"|"severe", "estimateHKD": number, "decision": "approve"|"refer_to_human", "reason": string (one sentence)}.`,
+        },
+      ],
+    },
+  ],
+};

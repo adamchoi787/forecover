@@ -1,0 +1,51 @@
+import type { Context, Profile } from "./profile";
+
+export type PersonaId = "kaho" | "mei";
+
+export interface Persona {
+  id: PersonaId;
+  name: string;
+  initials: string;
+  age: number;
+  role: string;
+  profile: Profile;
+  /** Declared working hours (HKT, 24h) for parametric weather cover. */
+  workingHours: [number, number];
+  current: Context;
+  next: Context;
+  /** One-line headline for the rebalance card. */
+  nextTrigger: string;
+  walletHKD: number;
+  baseScore: number;
+}
+
+export const PERSONAS: Record<PersonaId, Persona> = {
+  kaho: {
+    id: "kaho",
+    name: "Ka-ho",
+    initials: "KH",
+    age: 26,
+    role: "Part-time food delivery rider",
+    profile: { job: "rider", commute: "scooter", devices: "workPhone", plans: "none", budget: 80 },
+    workingHours: [9, 23],
+    current: { month: "April", season: "dry", plans: "none" },
+    next: { month: "May", season: "typhoon", plans: "none" },
+    nextTrigger: "Typhoon season starts in May",
+    walletHKD: 126.5,
+    baseScore: 62,
+  },
+  mei: {
+    id: "mei",
+    name: "Mei",
+    initials: "MW",
+    age: 29,
+    role: "Marketing executive, frequent traveller",
+    profile: { job: "office", commute: "transit", devices: "phoneLaptop", plans: "travelOften", budget: 120 },
+    workingHours: [9, 19],
+    current: { month: "April", season: "dry", plans: "travelOften" },
+    next: { month: "May", season: "typhoon", plans: "tripBooked" },
+    nextTrigger: "Tokyo trip booked for 12–18 May",
+    walletHKD: 842,
+    baseScore: 71,
+  },
+};

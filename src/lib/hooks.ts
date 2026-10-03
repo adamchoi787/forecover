@@ -1,0 +1,86 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { create } from "zustand";
+import { askAI } from "./client";
+import { simulatedWarnsum, toStatus, type WeatherStatus } from "./hko";
+import { suggest } from "./optimiser";
+import { nextContextOf, personaOf, useStore } from "./store";
+
+const POLL_MS = 60_000;
+
+export const useWeather = create<{ status: WeatherStatus | null; error: boolean }>(() => ({ status: null, error: false }));
+
+/**
+ * Trigger engine: polls the live HKO warning summary every minute (or uses the
+ * simulated payload in HKO's exact format) and pays out on a matching trigger.
+ */
+export function useTriggerEngine() {
+  const simulated = useStore((s) => s.simulated);
+  const pay = useStore((s) => s.pay);
+
+  useEffect(() => {
+    if (simulated) {
+      const status = toStatus(simulatedWarnsum(simulated.kind, simulated.issueTime), "simulated");
+      useWeather.setState({ status, error: false });
+      const t = setTimeout(() => status.trigger && pay(status.trigger, "simulated"), 1200);
+      return () => clearTimeout(t);
+    }
+
+    let live = true;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/weather", { cache: "no-store" });
+        if (!res.ok) throw new Error();
+        const status = (await res.json()) as WeatherStatus;
+        if (!live) return;
+        useWeather.setState({ status, error: false });
+        if (status.trigger) pay(status.trigger, "live");
+      } catch {
+        if (live) useWeather.setState({ error: true });
+      }
+    };
+    poll();
+    const id = setInterval(poll, POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [simulated, pay]);
+}
+
+let rebalanceInFlight = false;
+
+/** Fetches the AI's explanation for next month's suggested split once per cycle. */
+export function useRebalance() {
+  const rebalance = useStore((s) => s.rebalance);
+  const needed = useStore((s) => s.onboarded && s.cycle === 0 && !s.rebalance);
+
+  useEffect(() => {
+    if (!needed || rebalanceInFlight) return;
+    rebalanceInFlight = true;
+    const s = useStore.getState();
+    const persona = personaOf(s);
+    const { allocation, factors } = suggest(s.profile, nextContextOf(s)!, s.budget);
+    askAI(
+      "rebalance",
+      { name: persona.name, month: persona.next.month, trigger: persona.nextTrigger, current: s.current, suggested: allocation, factors },
+      s.forceSaved,
+    )
+      .then(({ data, source }) => {
+        if (useStore.getState().personaId === persona.id) useStore.getState().setRebalance({ ...data, source });
+      })
+      .finally(() => (rebalanceInFlight = false));
+  }, [needed]);
+
+  return rebalance;
+}
+
+/** True once persisted demo state has loaded from browser storage (client only). */
+export function useHydrated() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    Promise.resolve(useStore.persist.rehydrate()).finally(() => setReady(true));
+  }, []);
+  return ready;
+}

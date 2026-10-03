@@ -1,0 +1,76 @@
+# Forecover
+
+**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Set a monthly budget, let AI aim it where the risk is right now, and pay less when you prevent losses.
+
+Built for the HKAI Hackathon, bolttech track: *Reinventing insurance for an AI-native world*.
+
+## What the MVP shows
+
+| Scene | What happens |
+| --- | --- |
+| 1. Onboarding | Tap-to-answer chat. The optimiser proposes a bundle; the AI explains each cover in one line. |
+| 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
+| 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
+| 4. Prevention | Phone-case photo verified by AI vision raises the Protection Score and lowers next month's price (or adds cover). |
+| 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. |
+| 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. |
+| 7. Partner app | Forecover embedded in "DashGo", a fictional delivery platform. |
+| 8. Traveller | Mei, a young professional: device, travel and flight-delay cover that shifts when a trip is booked. |
+
+`/partner` is the partner console: KPIs, seasonal budget mix, unit economics, an interactive prevention test, and responsible-AI controls. Figures are illustrative.
+
+## How it works
+
+- **The optimiser sets numbers, the AI explains them.** `src/lib/optimiser.ts` splits the budget in proportion to risk weight (HK$5 steps, HK$10 minimum). It is deterministic and unit-tested. The AI never sets prices or amounts.
+- **AI (Kimi, OpenAI-compatible API)** handles conversation, rebalance rationale, prevention photo checks and claim assessment through one server route, `src/app/api/ai/route.ts`. Every reply is validated with zod. A saved reply is used if the AI is slow, fails or is forced off.
+- **Trigger engine.** `src/app/api/weather/route.ts` proxies the HKO open-data warning summary (`warnsum`). The client polls it every minute. Simulated warnings use HKO's exact JSON format and the same parser (`src/lib/hko.ts`).
+- **Protection Score.** Only verified actions count. The discount is capped at 20% and the price never rises above budget (`src/lib/prevention.ts`).
+- **State.** Demo state lives in the browser (zustand + localStorage) and can be reset at any time.
+
+## Run locally
+
+```bash
+npm install
+cp .env.example .env.local   # then set KIMI_API_KEY
+npm run dev                  # http://localhost:3000
+```
+
+```bash
+npm test          # optimiser unit tests
+npm run lint
+npm run build
+```
+
+## Demo mode cheat sheet
+
+On a laptop the app shows in a phone frame with presenter controls beside it. On a phone the app is full screen; **long-press the logo** to open the controls.
+
+| Key | Action |
+| --- | --- |
+| `1`–`8` | Jump to a scene |
+| `S` / `B` | Simulate Signal 8 / Black Rainstorm |
+| `C` | Back to the live HKO feed |
+| `R` | Reset the current persona |
+| `H` | Hide the controls (for clean recording) |
+
+- The **Force saved AI replies** toggle runs everything offline from saved replies. Use it if Wi-Fi is unreliable.
+- A badge shows whether each reply was **Live AI** or a **Saved reply**.
+- Scene 5 starts the May (typhoon season) cycle so the payout uses the rebalanced cover.
+- Photos: on a phone the rear camera opens; on a laptop a file picker opens. For the prevention task, use a real photo of a phone in its case.
+
+## Deploy to Vercel
+
+1. Import `adamchoi787/forecover` at [vercel.com/new](https://vercel.com/new). The framework is detected as Next.js.
+2. Add the environment variable `KIMI_API_KEY` under Project → Settings → Environment Variables. `KIMI_BASE_URL` and `KIMI_MODEL` are optional.
+3. Deploy. Open the site once before going on stage so the first AI reply is warm.
+
+The API key stays on the server and is never sent to the browser.
+
+## Project structure
+
+```
+src/
+  app/            page, partner console, API routes (ai, weather)
+  components/     app shell, screens, phone frame, demo panel, partner embed
+  lib/            optimiser, covers, personas, prevention, HKO parser, AI contracts, store
+```

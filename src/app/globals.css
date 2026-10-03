@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+/* bolttech-inspired palette (sampled from bolttech.io) */
+@theme {
+  --color-navy: #0a0842;
+  --color-navy-2: #170f4f;
+  --color-navy-3: #241b66;
+  --color-muted: #534f85;
+  --color-subtle: #746f95;
+  --color-lilac: #a29fb9;
+  --color-line: #e6e4f0;
+  --color-mist: #f8f7fc;
+  --color-ice: #eefdff;
+  --color-teal: #00bac7;
+  --color-teal-dark: #00939e;
+  --color-sun: #e3d900;
+  --color-good: #12a150;
+  --color-alert: #e5484d;
+  --font-sans: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-navy);
+  color: var(--color-navy);
+  -webkit-font-smoothing: antialiased;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}
+.animate-drop {
+  animation: drop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.typing span {
+  animation: blink 1.2s infinite both;
+}
+.typing span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.typing span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
