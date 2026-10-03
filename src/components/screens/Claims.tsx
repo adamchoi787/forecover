@@ -5,7 +5,7 @@ import { useState } from "react";
 import { askAI } from "@/lib/client";
 import { coverFor } from "@/lib/covers";
 import { hkd, hktClock } from "@/lib/format";
-import { useStore, type Claim, type Payout } from "@/lib/store";
+import { contextOf, useStore, type Claim, type Payout } from "@/lib/store";
 import { PhotoButton } from "../PhotoButton";
 import { Card, Pill, SourceBadge, Typing } from "../ui";
 
@@ -26,7 +26,7 @@ export function Claims() {
       <h3 className="px-1 pt-1 text-xs font-medium tracking-wider text-subtle uppercase">Automatic payouts</h3>
       {payouts.length ? payouts.map((p) => <PayoutCard key={p.id} payout={p} />) : (
         <Card className="text-sm text-muted">
-          No payouts yet. When HKO issues Signal 8 or a Black Rainstorm warning during your working hours, you&apos;re paid automatically. No claim form.
+          No payouts yet. When a covered event happens, such as a Signal 8 or a major MTR delay during your hours, you&apos;re paid automatically. No claim form.
         </Card>
       )}
 
@@ -46,8 +46,8 @@ export function Claims() {
 function PayoutCard({ payout }: { payout: Payout }) {
   const seconds = Math.max(1, Math.round((Date.parse(payout.paidAt) - Date.parse(payout.issueTime)) / 1000));
   const steps = [
-    { icon: CloudLightning, text: `HKO issued ${payout.label}`, time: payout.issueTime },
-    { icon: Zap, text: "Trigger matched within your working hours", time: payout.paidAt },
+    { icon: CloudLightning, text: `${payout.issuer} reported ${payout.label}`, time: payout.issueTime },
+    { icon: Zap, text: "Trigger matched your cover and hours", time: payout.paidAt },
     { icon: CheckCircle2, text: `${hkd(payout.amount)} paid to wallet`, time: payout.paidAt },
   ];
 
@@ -74,7 +74,7 @@ function PayoutCard({ payout }: { payout: Payout }) {
 function DeviceClaim() {
   const forceSaved = useStore((s) => s.forceSaved);
   const addClaim = useStore((s) => s.addClaim);
-  const limit = useStore((s) => coverFor("device", s.current.device ?? 0));
+  const limit = useStore((s) => coverFor("device", s.current.device ?? 0, contextOf(s).season));
   const [busy, setBusy] = useState(false);
 
   async function submit(image: string) {

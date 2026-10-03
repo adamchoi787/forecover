@@ -136,7 +136,7 @@ function TaskCard({ task, done }: { task: PreventionTask; done: boolean }) {
     setBusy(true);
     await new Promise((r) => setTimeout(r, 1200));
     setBusy(false);
-    verifyTask(task.id, task.id === "batteryScan" ? "Battery health 91%, no swelling detected." : "Cloud backup found from 2 days ago.", "device");
+    verifyTask(task.id, task.reading ?? "Check complete.", "device");
   }
 
   return (

@@ -47,7 +47,7 @@ export function Home() {
 
       <Card>
         <h3 className="mb-3 text-xs font-medium tracking-wider text-subtle uppercase">What you&apos;re covered for</h3>
-        <CoverRows allocation={s.current} reasons={s.reasons} />
+        <CoverRows allocation={s.current} reasons={s.reasons} season={ctx.season} />
       </Card>
 
       {summary && <CoverSummary onClose={() => setSummary(false)} />}
@@ -178,6 +178,7 @@ function ScoreCard() {
 
 function CoverSummary({ onClose }: { onClose: () => void }) {
   const current = useStore((s) => s.current);
+  const season = useStore((s) => contextOf(s).season);
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end bg-navy/40" onClick={onClose}>
@@ -192,7 +193,7 @@ function CoverSummary({ onClose }: { onClose: () => void }) {
           {(Object.entries(current) as [CoverId, number][]).map(([id, v]) => (
             <li key={id}>
               <p className="font-medium">
-                {COVERS[id].name}: {hkd(coverFor(id, v))} {COVERS[id].unit}
+                {COVERS[id].name}: {hkd(coverFor(id, v, season))} {COVERS[id].unit}
               </p>
               <p className="text-muted">{COVERS[id].trigger}</p>
             </li>

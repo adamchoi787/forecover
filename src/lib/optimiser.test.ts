@@ -14,8 +14,8 @@ describe("bundle optimiser", () => {
     expect(suggest(peter.profile, peter.next).allocation).toEqual({ weatherIncome: 40, device: 20, accident: 20 });
   });
 
-  it("moves Mary's budget towards travel once a trip is booked", () => {
-    expect(suggest(mary.profile, mary.current).allocation).toEqual({ device: 80, travel: 20, flightDelay: 20 });
+  it("swaps Mary's MTR cover for travel cover once a trip is booked", () => {
+    expect(suggest(mary.profile, mary.current).allocation).toEqual({ device: 75, mtrDisruption: 25, travel: 20 });
     expect(suggest(mary.profile, mary.next).allocation).toEqual({ device: 60, travel: 40, flightDelay: 20 });
   });
 
@@ -33,5 +33,31 @@ describe("bundle optimiser", () => {
   it("is deterministic", () => {
     const factors = suggest(mary.profile, mary.next).factors;
     expect(allocate(150, factors)).toEqual(allocate(150, factors));
+  });
+});
+
+describe("new covers", () => {
+  const base = PERSONAS.mary.profile;
+  const ctx = PERSONAS.mary.current;
+
+  it("always gives statutory helper cover at least its minimum", () => {
+    const { allocation } = suggest({ ...base, home: "helper" }, ctx, 80);
+    expect(allocation.helper).toBeGreaterThanOrEqual(50);
+    expect(totalOf(allocation)).toBe(80);
+  });
+
+  it("drops lower-priority covers when a small budget can't meet every minimum", () => {
+    const { allocation } = suggest({ ...base, home: "helper" }, ctx, 40);
+    expect(totalOf(allocation)).toBe(40);
+    expect(allocation.helper).toBeUndefined();
+  });
+
+  it("offers bicycle cover to cyclists", () => {
+    expect(suggest({ ...base, commute: "bicycle", plans: "none" }, { ...ctx, plans: "none" }).allocation.bicycle).toBeGreaterThan(0);
+  });
+
+  it("offers scam cover when nothing else outranks it", () => {
+    const student = { ...base, job: "student" as const, devices: "phone" as const, plans: "none" as const, commute: "car" as const };
+    expect(suggest(student, { ...ctx, plans: "none" }).allocation.scam).toBeGreaterThan(0);
   });
 });

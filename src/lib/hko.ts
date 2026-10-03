@@ -1,3 +1,5 @@
+import type { Trigger } from "./triggers";
+
 /**
  * Hong Kong Observatory weather warning summary (dataType=warnsum).
  * Docs: https://data.weather.gov.hk/weatherAPI/doc/HKO_Open_Data_API_Documentation.pdf
@@ -15,14 +17,8 @@ export interface HkoWarning {
 
 export type WarnSum = Record<string, HkoWarning>;
 
-export type TriggerKind = "signal8" | "blackRain";
 
-export interface Trigger {
-  kind: TriggerKind;
-  code: string;
-  label: string;
-  issueTime: string;
-}
+export type WeatherKind = "signal8" | "blackRain";
 
 export interface WeatherStatus {
   source: "live" | "simulated";
@@ -58,7 +54,7 @@ export function toStatus(warnsum: WarnSum, source: WeatherStatus["source"]): Wea
 }
 
 /** Saved payloads in HKO's exact format, used by the demo's simulate switch. */
-export function simulatedWarnsum(kind: TriggerKind, issueTime = new Date().toISOString()): WarnSum {
+export function simulatedWarnsum(kind: WeatherKind, issueTime = new Date().toISOString()): WarnSum {
   return kind === "signal8"
     ? { WTCSGNL: { name: "Tropical Cyclone Warning Signal", code: "TC8NE", actionCode: "ISSUE", issueTime, type: "No. 8 Northeast Gale or Storm Signal" } }
     : { WRAIN: { name: "Rainstorm Warning Signal", code: "WRAINB", actionCode: "ISSUE", issueTime, type: "Black" } };

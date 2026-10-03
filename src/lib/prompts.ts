@@ -2,7 +2,7 @@ import type { Inputs, Task } from "./ai";
 import { COVERS, coverFor } from "./covers";
 import type { Allocation } from "./optimiser";
 import { TASKS } from "./prevention";
-import { CHOICES, CHOICE_KEYS, labelFor, type Profile } from "./profile";
+import { CHOICES, CHOICE_KEYS, labelFor, type Profile, type Season } from "./profile";
 import type { Message } from "./kimi";
 
 const RULES = `You are Forecover, an AI protection assistant inside a partner app in Hong Kong.
@@ -18,11 +18,12 @@ const describeProfile = (p: Profile) => CHOICE_KEYS.map((k) => `${k}: ${labelFor
 const describeChoices = () =>
   CHOICE_KEYS.map((k) => `- ${k}: ${CHOICES[k].map((o) => `${o.value} (${o.label})`).join(", ")}`).join("\n");
 
-const describeBundle = (a: Allocation) =>
+const describeBundle = (a: Allocation, season: Season) =>
   Object.entries(a)
     .map(([id, hkd]) => {
       const c = COVERS[id as keyof typeof COVERS];
-      return `- ${id} (${c.name}, ${c.kind}): HK$${hkd}/month buys HK$${coverFor(c.id, hkd ?? 0)} ${c.unit}`;
+      const seasonal = typeof c.leverage === "number" ? "" : " (priced by season)";
+      return `- ${id} (${c.name}, ${c.kind}${seasonal}): HK$${hkd}/month buys HK$${coverFor(c.id, hkd ?? 0, season)} ${c.unit}`;
     })
     .join("\n");
 
@@ -53,27 +54,27 @@ Return {"answers": {key: value}} with one allowed value for every key the user a
     },
   ],
 
-  onboard: ({ name, profile, allocation, factors, notes }) => [
+  onboard: ({ name, profile, season, allocation, factors, notes }) => [
     { role: "system", content: RULES },
     {
       role: "user",
       content: `User ${name || "(new user)"} finished the onboarding questionnaire. Profile: ${describeProfile(profile)}. Budget HK$${profile.budget}/month.
 Optimiser bundle:
-${describeBundle(allocation)}
+${describeBundle(allocation, season)}
 Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.
 ${notes.length ? `In their own words they said: ${notes.map((n) => `"${n}"`).join(", ")}. Acknowledge this briefly if relevant.\n` : ""}Return {"message": string (2 short sentences: summarise the bundle and remind them they approve every change), "reasons": {coverId: string (one sentence, max 16 words, why this cover matters for them now; do not repeat any numbers)}} with a key for every cover in the bundle.`,
     },
   ],
 
-  rebalance: ({ name, month, trigger, current, suggested, factors }) => [
+  rebalance: ({ name, month, season, trigger, current, suggested, factors }) => [
     { role: "system", content: RULES },
     {
       role: "user",
       content: `Context change for ${name} next month (${month}): ${trigger}.
-Current split:
-${describeBundle(current)}
+Current split (amounts at ${month} prices):
+${describeBundle(current, season)}
 Optimiser's suggested split for ${month}:
-${describeBundle(suggested)}
+${describeBundle(suggested, season)}
 Risk factors: ${factors.map((f) => `${f.cover}: ${f.factor}`).join("; ")}.
 Return {"headline": string (max 8 words), "rationale": string (2 sentences: why shift, and that nothing changes unless they confirm), "reasons": {coverId: string (one sentence, max 14 words, why this cover deserves more, less or the same next month; do not repeat any numbers)}} with a key for every cover in the suggested split.`,
     },
@@ -90,7 +91,7 @@ Return {"headline": string (max 8 words), "rationale": string (2 sentences: why 
           {
             type: "text",
             text: `Prevention task: "${task.title}". Pass only if the photo clearly shows: ${task.criteria}
-Also fail screenshots of other screens, stock-looking images or obviously edited photos.
+${task.screenshot ? "Screenshots are expected for this task." : "Also fail screenshots of other screens, stock-looking images or obviously edited photos."}
 Return {"pass": boolean, "confidence": number 0-1, "reason": string (one sentence the user sees)}.`,
           },
         ],

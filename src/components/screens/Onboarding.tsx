@@ -6,9 +6,10 @@ import type { AiResult, Output, Source } from "@/lib/ai";
 import { askAI } from "@/lib/client";
 import { cx, hkd } from "@/lib/format";
 import { suggest, type Allocation } from "@/lib/optimiser";
-import { BUDGET_OPTIONS, CHOICE_KEYS, labelFor, parseBudget, type ChoiceKey, type Profile, type Question } from "@/lib/profile";
+import { BUDGET_OPTIONS, CHOICE_KEYS, labelFor, parseBudget, type ChoiceKey, type Profile, type Question, type Season } from "@/lib/profile";
 import { personaOf, useStore } from "@/lib/store";
 import { CoverRows, Donut, Legend } from "../Bundle";
+import { IdentityCheck } from "../IdentityCheck";
 import { AiLine, Button, Card, SourceBadge, Typing } from "../ui";
 
 type Key = ChoiceKey | "budget";
@@ -22,6 +23,7 @@ interface Form {
 interface Result extends Output<"onboard"> {
   allocation: Allocation;
   profile: Profile;
+  season: Season;
   source: Source;
   understood: { text: string; label: string }[];
 }
@@ -97,11 +99,11 @@ export function Onboarding() {
     const { allocation, factors } = suggest(profile, { ...persona.current, plans: profile.plans });
     const { data, source } = await askAI(
       "onboard",
-      { name: persona.name, profile, allocation, factors, notes: Object.values(free) },
+      { name: persona.name, profile, season: persona.current.season, allocation, factors, notes: Object.values(free) },
       forceSaved,
     );
     const understood = (Object.entries(free) as [ChoiceKey, string][]).map(([k, text]) => ({ text, label: labelFor(k, profile[k]) }));
-    setResult({ ...data, allocation, profile, source, understood });
+    setResult({ ...data, allocation, profile, season: persona.current.season, source, understood });
     setBuilding(false);
   }
 
@@ -255,8 +257,14 @@ function BundleResult({ result, onStart }: { result: Result; onStart: () => void
               <Legend allocation={result.allocation} />
             </div>
           </div>
-          <CoverRows allocation={result.allocation} reasons={result.reasons} />
+          <CoverRows allocation={result.allocation} reasons={result.reasons} season={result.season} />
         </Card>
+        <IdentityCheck
+          people={[
+            { id: "self", label: "You" },
+            ...(result.allocation.helper ? [{ id: "helper", label: "Your domestic helper" }] : []),
+          ]}
+        />
       </div>
       <div className="sticky bottom-0 border-t border-line bg-white/95 p-3 backdrop-blur">
         <Button className="w-full" onClick={onStart}>

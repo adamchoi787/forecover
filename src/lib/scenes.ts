@@ -60,6 +60,7 @@ export const SHORTCUTS: Record<string, () => void> = {
   ...Object.fromEntries(SCENES.map((s) => [s.key, s.run])),
   s: () => store().simulate("signal8"),
   b: () => store().simulate("blackRain"),
+  m: () => store().simulate("mtr"),
   c: () => store().simulate(null),
   r: () => store().reset(),
   h: () => store().togglePanel(),

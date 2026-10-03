@@ -1,4 +1,4 @@
-import type { CoverId } from "./covers";
+import { COVERS, type CoverId } from "./covers";
 import type { Context, Profile } from "./profile";
 
 export type Allocation = Partial<Record<CoverId, number>>;
@@ -52,20 +52,42 @@ export function riskFactors(profile: Profile, ctx: Context): RiskFactor[] {
     );
   }
 
+  if (profile.home === "helper") {
+    factors.push({ cover: "helper", weight: 9, factor: "Employees' compensation for your helper is required by law" });
+  }
+
+  if (profile.commute === "bicycle") {
+    factors.push({ cover: "bicycle", weight: 6, factor: "Bikes parked in public are a common theft target" });
+  }
+
+  if (profile.commute === "transit" && plans !== "tripBooked") {
+    factors.push({ cover: "mtrDisruption", weight: 2.5, factor: "A major MTR delay can make you late for work" });
+  }
+
+  factors.push({ cover: "scam", weight: 2, factor: "Phone scams and e-wallet fraud are on the rise in Hong Kong" });
+
   return factors.sort((a, b) => b.weight - a.weight).slice(0, MAX_COVERS);
 }
 
 /**
  * Bundle optimiser: splits the budget across covers in proportion to risk weight,
- * in HK$5 steps with a HK$10 minimum each. Deterministic: same inputs, same split.
- * The optimiser sets every number; the AI only explains them.
+ * in HK$5 steps with a per-cover minimum (HK$10, more for statutory helper cover).
+ * Deterministic: same inputs, same split. The optimiser sets every number; the AI only explains them.
  */
-export function allocate(budget: number, factors: RiskFactor[]): Allocation {
+export function allocate(budget: number, ranked: RiskFactor[]): Allocation {
+  // Keep covers in rank order while the budget can still meet their minimums.
+  let room = budget;
+  const factors = ranked.filter((f) => {
+    if (minHKD(f.cover) > room) return false;
+    room -= minHKD(f.cover);
+    return true;
+  });
+
   const units = Math.floor(budget / STEP_HKD);
-  const minUnits = MIN_COVER_HKD / STEP_HKD;
+  const minUnits = factors.map((f) => minHKD(f.cover) / STEP_HKD);
   const totalWeight = factors.reduce((sum, f) => sum + f.weight, 0);
   const ideal = factors.map((f) => (units * f.weight) / totalWeight);
-  const given = ideal.map((x) => Math.max(minUnits, Math.floor(x)));
+  const given = ideal.map((x, i) => Math.max(minUnits[i], Math.floor(x)));
 
   const sum = () => given.reduce((a, b) => a + b, 0);
   const pick = (score: (i: number) => number, eligible: (i: number) => boolean) =>
@@ -73,13 +95,16 @@ export function allocate(budget: number, factors: RiskFactor[]): Allocation {
 
   while (sum() < units) given[pick((i) => ideal[i] - given[i], () => true)]++;
   while (sum() > units) {
-    const i = pick((i) => given[i] - ideal[i], (i) => given[i] > minUnits);
+    const i = pick((i) => given[i] - ideal[i], (i) => given[i] > minUnits[i]);
     if (i < 0) break;
     given[i]--;
   }
 
   return Object.fromEntries(factors.map((f, i) => [f.cover, given[i] * STEP_HKD]));
 }
+
+/** Smallest monthly premium a cover can be sold at. */
+export const minHKD = (id: CoverId) => Math.max(MIN_COVER_HKD, COVERS[id].minHKD ?? 0);
 
 export const suggest = (profile: Profile, ctx: Context, budget = profile.budget) => {
   const factors = riskFactors(profile, ctx);

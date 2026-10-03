@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudLightning, CloudRain, ExternalLink, EyeOff, FastForward, RadioTower, RotateCcw, X } from "lucide-react";
+import { CloudLightning, CloudRain, ExternalLink, EyeOff, FastForward, RadioTower, RotateCcw, TrainFront, X } from "lucide-react";
 import { cx } from "@/lib/format";
 import { useWeather } from "@/lib/hooks";
 import { PERSONAS, type PersonaId } from "@/lib/personas";
@@ -19,7 +19,7 @@ export function DemoPanel({ onClose }: { onClose?: () => void }) {
       <div className="flex items-center justify-between">
         <div>
           <p className="font-bold">Demo controls</p>
-          <p className="text-xs text-lilac">Keys 1–8 · S · B · C · R · H</p>
+          <p className="text-xs text-lilac">Keys 1–8 · S · B · M · C · R · H</p>
         </div>
         {onClose ? (
           <button onClick={onClose} aria-label="Close demo controls" className="text-lilac hover:text-white">
@@ -58,11 +58,12 @@ export function DemoPanel({ onClose }: { onClose?: () => void }) {
         </div>
       </Section>
 
-      <Section title="HKO trigger">
-        <div className="grid grid-cols-3 gap-1.5">
+      <Section title="Payout triggers">
+        <div className="grid grid-cols-4 gap-1.5">
           <Control icon={CloudLightning} label="Signal 8" hint="S" active={s.simulated?.kind === "signal8"} onClick={SHORTCUTS.s} />
           <Control icon={CloudRain} label="Black rain" hint="B" active={s.simulated?.kind === "blackRain"} onClick={SHORTCUTS.b} />
-          <Control icon={RadioTower} label="Live HKO" hint="C" active={!s.simulated} onClick={SHORTCUTS.c} />
+          <Control icon={TrainFront} label="MTR delay" hint="M" active={s.simulated?.kind === "mtr"} onClick={SHORTCUTS.m} />
+          <Control icon={RadioTower} label="Live" hint="C" active={!s.simulated} onClick={SHORTCUTS.c} />
         </div>
         <p className="mt-1.5 text-xs text-lilac">
           {weather?.trigger ? `${weather.trigger.label} (${weather.source})` : `${weather?.source === "simulated" ? "Simulated" : "Live"}: no trigger`}

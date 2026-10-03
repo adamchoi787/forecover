@@ -1,7 +1,17 @@
 import type { CoverId } from "./covers";
 import type { Allocation } from "./optimiser";
 
-export type TaskId = "phoneCase" | "batteryScan" | "backup" | "emergencyKit" | "helmet" | "luggageLock";
+export type TaskId =
+  | "phoneCase"
+  | "batteryScan"
+  | "backup"
+  | "emergencyKit"
+  | "helmet"
+  | "luggageLock"
+  | "bikeLock"
+  | "windowSafety"
+  | "scamCheck"
+  | "paymentAlerts";
 
 export interface PreventionTask {
   id: TaskId;
@@ -12,6 +22,10 @@ export interface PreventionTask {
   verify: "photo" | "diagnostic";
   /** What the vision model must see for the photo to pass. */
   criteria?: string;
+  /** Screenshots are the expected input (e.g. a suspicious message), not a sign of a fake photo. */
+  screenshot?: boolean;
+  /** Simulated device reading shown for diagnostic tasks. */
+  reading?: string;
   points: number;
 }
 
@@ -31,6 +45,7 @@ export const TASKS: PreventionTask[] = [
     title: "Battery health scan",
     detail: "Read battery health from the device.",
     verify: "diagnostic",
+    reading: "Battery health 91%, no swelling detected.",
     points: 4,
   },
   {
@@ -39,6 +54,7 @@ export const TASKS: PreventionTask[] = [
     title: "Backup confirmed",
     detail: "Confirm a cloud backup in the last 7 days.",
     verify: "diagnostic",
+    reading: "Cloud backup found from 2 days ago.",
     points: 3,
   },
   {
@@ -67,6 +83,44 @@ export const TASKS: PreventionTask[] = [
     verify: "photo",
     criteria: "A suitcase or travel bag with a lock or luggage tag visible.",
     points: 4,
+  },
+  {
+    id: "bikeLock",
+    cover: "bicycle",
+    title: "Bike locked properly",
+    detail: "Photo of your bike locked to a fixed stand.",
+    verify: "photo",
+    criteria: "A bicycle secured with a visible lock (ideally a D-lock or heavy chain) to a fixed object.",
+    points: 5,
+  },
+  {
+    id: "windowSafety",
+    cover: "helper",
+    title: "Safe window cleaning",
+    detail: "Photo of window grilles or a long-handled cleaning tool.",
+    verify: "photo",
+    criteria: "Window grilles, a locked window, or a long-handled window-cleaning tool, showing nobody needs to lean outside.",
+    points: 6,
+  },
+  {
+    id: "scamCheck",
+    cover: "scam",
+    title: "AI scam check",
+    detail: "Screenshot a suspicious message or payment request.",
+    verify: "photo",
+    screenshot: true,
+    criteria:
+      "A readable screenshot or photo of a message, chat, email, call log or payment request. In the reason, say whether it shows scam warning signs (urgency, odd links, requests for money, codes or passwords) and what to do.",
+    points: 5,
+  },
+  {
+    id: "paymentAlerts",
+    cover: "scam",
+    title: "Payment alerts on",
+    detail: "Confirm e-wallet transaction alerts are switched on.",
+    verify: "diagnostic",
+    reading: "Instant transaction alerts are on for your e-wallet.",
+    points: 3,
   },
 ];
 

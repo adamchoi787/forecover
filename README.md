@@ -12,12 +12,30 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 | 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
 | 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
 | 4. Prevention | Phone-case photo verified by AI vision earns Forecover Points, redeemable for cash coupons and partner vouchers (e.g. a free screen protector). |
-| 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. |
+| 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. An MTR disruption works the same way. |
 | 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. |
 | 7. Partner app | Forecover embedded in "DashGo", a fictional delivery platform. |
 | 8. Traveller | Mary, a young professional: device, travel and flight-delay cover that shifts when a trip is booked. |
 
-`/partner` is the partner console: KPIs, seasonal budget mix, unit economics, an interactive prevention test, and responsible-AI controls. Figures are illustrative.
+After the bundle is proposed there is an identity-check placeholder (HKID or passport, plus the helper's document when helper cover is chosen). It is simulated and collects no ID data; production would hand off to the insurer's licensed eKYC provider.
+
+`/partner` is the partner console: KPIs, seasonal budget mix, unit economics, an interactive prevention test, responsible-AI controls, and a per-cover pricing check ("Do the numbers work?"). Figures are illustrative.
+
+## Covers
+
+| Cover | Type | Pays |
+| --- | --- | --- |
+| Weather income | Automatic | HKO Signal 8+ or Black Rainstorm in working hours; priced by season |
+| Device | Claim | Screen or accidental damage, photo-assessed |
+| Personal accident | Claim | Accidental death, disability and medical |
+| Travel | Claim | Medical treatment abroad |
+| Flight delay | Automatic | Delay of 3 hours or more |
+| Bicycle theft & damage | Claim | Locked theft (police report) or damage |
+| Domestic helper | Claim | Statutory employees' compensation plus helper medical |
+| MTR disruption | Automatic | 30 min+ disruption on your line at commute time (simulated feed) |
+| Scam & e-wallet fraud | Claim | Unauthorised transactions and reported scams |
+
+Each cover is priced so expected claims (claims per month × average paid) are 50–60% of premium at a typical premium. `src/lib/covers.test.ts` enforces 40–70% for every cover.
 
 ## How it works
 
@@ -48,8 +66,8 @@ On a laptop the app shows in a phone frame with presenter controls beside it. On
 | Key | Action |
 | --- | --- |
 | `1`–`8` | Jump to a scene |
-| `S` / `B` | Simulate Signal 8 / Black Rainstorm |
-| `C` | Back to the live HKO feed |
+| `S` / `B` / `M` | Simulate Signal 8 / Black Rainstorm / MTR disruption |
+| `C` | Clear simulations (back to the live HKO feed) |
 | `R` | Reset the current persona |
 | `H` | Hide the controls (for clean recording) |
 

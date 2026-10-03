@@ -2,6 +2,7 @@ export type Job = "rider" | "office" | "student" | "freelancer";
 export type Commute = "scooter" | "transit" | "bicycle" | "car";
 export type Devices = "workPhone" | "phoneLaptop" | "phone";
 export type Plans = "none" | "travelOften" | "tripBooked";
+export type Home = "alone" | "family" | "helper";
 export type Season = "dry" | "typhoon";
 
 export interface Profile {
@@ -9,6 +10,7 @@ export interface Profile {
   commute: Commute;
   devices: Devices;
   plans: Plans;
+  home: Home;
   budget: number;
 }
 
@@ -21,7 +23,7 @@ export interface Context {
 
 /** Profile fields asked as multiple choice. The budget has its own question. */
 export type ChoiceKey = Exclude<keyof Profile, "budget">;
-export const CHOICE_KEYS: ChoiceKey[] = ["job", "commute", "devices", "plans"];
+export const CHOICE_KEYS: ChoiceKey[] = ["job", "commute", "devices", "plans", "home"];
 
 export interface Option {
   value: string;
@@ -58,6 +60,11 @@ export const CHOICES: Record<ChoiceKey, Option[]> = {
     { value: "travelOften", label: "I travel often" },
     { value: "tripBooked", label: "Trip booked" },
   ],
+  home: [
+    { value: "alone", label: "Just me" },
+    { value: "family", label: "Family" },
+    { value: "helper", label: "Family + domestic helper" },
+  ],
 };
 
 /** The saved questionnaire, used when the AI-written one is unavailable. */
@@ -66,6 +73,7 @@ export const DEFAULT_QUESTIONS: Question[] = [
   { key: "commute", prompt: "How do you usually get around?", options: CHOICES.commute },
   { key: "devices", prompt: "Which devices do you rely on?", options: CHOICES.devices },
   { key: "plans", prompt: "Anything coming up?", options: CHOICES.plans },
+  { key: "home", prompt: "Who's at home?", options: CHOICES.home },
 ];
 
 export const BUDGET_OPTIONS = [50, 80, 120, 150];
@@ -101,9 +109,13 @@ const KEYWORDS: Record<ChoiceKey, [RegExp, string][]> = {
     [/book|flight|ticket|next (week|month)/i, "tripBooked"],
     [/travel|abroad|trip|holiday/i, "travelOften"],
   ],
+  home: [
+    [/helper|maid|domestic|fdh|nanny|caregiver/i, "helper"],
+    [/family|parent|kid|child|wife|husband|partner|mum|dad/i, "family"],
+  ],
 };
 
-const DEFAULTS: Record<ChoiceKey, string> = { job: "office", commute: "transit", devices: "phone", plans: "none" };
+const DEFAULTS: Record<ChoiceKey, string> = { job: "office", commute: "transit", devices: "phone", plans: "none", home: "alone" };
 
 /** Offline interpretation of a free-text answer; the live AI does this better. */
 export const matchKeywords = (key: ChoiceKey, text: string) =>

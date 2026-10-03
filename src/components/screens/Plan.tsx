@@ -5,7 +5,8 @@ import { useState } from "react";
 import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, pct } from "@/lib/format";
 import { useRebalance } from "@/lib/hooks";
-import { STEP_HKD, coversIn, suggest, totalOf, type Allocation } from "@/lib/optimiser";
+import { STEP_HKD, coversIn, minHKD, suggest, totalOf, type Allocation } from "@/lib/optimiser";
+import type { Season } from "@/lib/profile";
 import { contextOf, nextContextOf, useStore } from "@/lib/store";
 import { CoverRows } from "../Bundle";
 import { Button, Card, Pill, SourceBadge } from "../ui";
@@ -25,7 +26,7 @@ export function Plan() {
           <p className="mt-1 text-sm text-muted">Forecover will suggest June&apos;s split before the cycle ends. Nothing changes without your tap.</p>
         </Card>
         <Card>
-          <CoverRows allocation={s.current} reasons={s.reasons} />
+          <CoverRows allocation={s.current} reasons={s.reasons} season={contextOf(s).season} />
         </Card>
       </div>
     );
@@ -48,8 +49,13 @@ function AllocationEditor({ month }: { month: string }) {
   const left = budget - total;
   const matchesAi = covers.every((c) => (draft[c] ?? 0) === (ai[c] ?? 0));
 
+  // Steps of HK$5, jumping between zero and the cover's minimum premium.
   const step = (id: CoverId, dir: 1 | -1) =>
-    setDraft((d) => ({ ...d, [id]: Math.max(0, Math.min(budget, (d[id] ?? 0) + dir * STEP_HKD)) }));
+    setDraft((d) => {
+      const cur = d[id] ?? 0;
+      const next = dir > 0 ? Math.max(cur + STEP_HKD, minHKD(id)) : cur - STEP_HKD < minHKD(id) ? 0 : cur - STEP_HKD;
+      return { ...d, [id]: Math.min(budget, next) };
+    });
 
   const confirm = () => s.confirmNext(budget, Object.fromEntries(Object.entries(draft).filter(([, v]) => v! > 0)));
 
@@ -110,6 +116,7 @@ function AllocationEditor({ month }: { month: string }) {
               was={s.current[id] ?? 0}
               suggested={ai[id] ?? 0}
               budget={budget}
+              season={nextCtx.season}
               reason={rebalance?.reasons[id]}
               canAdd={(draft[id] ?? 0) < budget}
               onStep={(dir) => step(id, dir)}
@@ -152,12 +159,13 @@ interface RowProps {
   was: number;
   suggested: number;
   budget: number;
+  season: Season;
   reason?: string;
   canAdd: boolean;
   onStep: (dir: 1 | -1) => void;
 }
 
-function CoverRow({ id, value, was, suggested, budget, reason, canAdd, onStep }: RowProps) {
+function CoverRow({ id, value, was, suggested, budget, season, reason, canAdd, onStep }: RowProps) {
   const c = COVERS[id];
   const scale = (v: number) => `${Math.min(100, (v / budget) * 100)}%`;
 
@@ -168,7 +176,7 @@ function CoverRow({ id, value, was, suggested, budget, reason, canAdd, onStep }:
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">{c.name}</p>
           <p className="text-xs text-subtle">
-            {value ? `${hkd(coverFor(id, value))} ${c.unit}` : "Not covered"}
+            {value ? `${hkd(coverFor(id, value, season))} ${c.unit}` : "Not covered"}
             {was !== value && ` · was ${hkd(was)}`}
           </p>
         </div>

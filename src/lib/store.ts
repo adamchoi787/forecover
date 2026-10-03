@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { fallbacks, type Output, type Source } from "./ai";
-import { coverFor } from "./covers";
-import { withinHours, type Trigger, type TriggerKind } from "./hko";
+import { COVERS, coverFor } from "./covers";
+import { withinHours } from "./hko";
+import { TRIGGERS, type Trigger, type TriggerKind } from "./triggers";
 import { suggest, type Allocation } from "./optimiser";
 import { PERSONAS, type PersonaId } from "./personas";
 import { scoreOf, type TaskId } from "./prevention";
@@ -29,6 +30,7 @@ export interface Verified {
 
 export interface Payout {
   id: string;
+  issuer: string;
   label: string;
   amount: number;
   issueTime: string;
@@ -139,6 +141,9 @@ const freshPersona = (id: PersonaId): PersonaState => ({
 
 const now = () => new Date().toISOString();
 
+/** "Weather income" → "weather income", but keeps acronyms like "MTR" intact. */
+const lowerFirst = (text: string) => text.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+
 /** Storage that never throws (private windows, blocked site data). */
 const safeStorage = createJSONStorage(() => ({
   getItem: (k: string) => {
@@ -188,7 +193,7 @@ export const useStore = create<State>()(
         presetOnboard: () => {
           const persona = PERSONAS[get().personaId];
           const { allocation, factors } = suggest(persona.profile, persona.current);
-          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, allocation, factors, notes: [] });
+          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, season: persona.current.season, allocation, factors, notes: [] });
           set({ onboarded: true, budget: persona.profile.budget, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
         },
 
@@ -216,7 +221,7 @@ export const useStore = create<State>()(
             current: next.allocation,
             reasons:
               s.rebalance?.reasons ??
-              fallbacks.rebalance({ name: persona.name, month: "", trigger: "", current: s.current, suggested: next.allocation, factors: suggested.factors }).reasons,
+              fallbacks.rebalance({ name: persona.name, month: "", season: persona.next.season, trigger: "", current: s.current, suggested: next.allocation, factors: suggested.factors }).reasons,
             next: null,
           });
         },
@@ -253,21 +258,26 @@ export const useStore = create<State>()(
           set({ seenTriggers: [...s.seenTriggers, id] });
 
           const persona = PERSONAS[s.personaId];
-          const premium = s.current.weatherIncome ?? 0;
-          if (premium <= 0) return;
+          const { cover, issuer } = TRIGGERS[trigger.kind];
+          const premium = s.current[cover] ?? 0;
+          if (premium <= 0) {
+            set({ toast: { title: trigger.label, body: `No ${lowerFirst(COVERS[cover].name)} cover on your plan this month.`, tone: "info" } });
+            return;
+          }
           if (!withinHours(trigger.issueTime, persona.workingHours)) {
-            set({ toast: { title: `${trigger.label} issued`, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
+            set({ toast: { title: trigger.label, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
             return;
           }
 
-          const amount = coverFor("weatherIncome", premium);
+          const amount = coverFor(cover, premium, contextOf(s).season);
+          const when = trigger.kind === "mtr" ? "on your line during your commute" : "in force during your working hours";
           // Simulated signals may be stamped earlier in the day; keep their timeline realistic.
           const paidAt = source === "simulated" ? new Date(Date.parse(trigger.issueTime) + 2000).toISOString() : now();
-          const payout: Payout = { id, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source };
+          const payout: Payout = { id, issuer, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source };
           set({
             payouts: [payout, ...s.payouts],
             wallet: s.wallet + amount,
-            toast: { title: `HK$${amount} paid to your wallet`, body: `${trigger.label} is in force during your working hours. No claim form needed.`, tone: "payout" },
+            toast: { title: `HK$${amount} paid to your wallet`, body: `${trigger.label} ${when}. No claim form needed.`, tone: "payout" },
           });
           log("payout", `Automatic payout HK$${amount} (${trigger.label})`);
         },
@@ -293,7 +303,7 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 3,
+      version: 4,
       // Older saved demos used different persona ids; start fresh rather than migrate.
       migrate: () => ({}) as State,
       storage: safeStorage,

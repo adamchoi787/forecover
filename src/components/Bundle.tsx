@@ -1,6 +1,7 @@
 import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { hkd, pct } from "@/lib/format";
 import type { Allocation } from "@/lib/optimiser";
+import type { Season } from "@/lib/profile";
 import { AiLine, Pill } from "./ui";
 
 const entries = (a: Allocation) => (Object.entries(a) as [CoverId, number][]).filter(([, v]) => v > 0);
@@ -56,7 +57,7 @@ export function Legend({ allocation }: { allocation: Allocation }) {
   );
 }
 
-export function CoverRows({ allocation, reasons }: { allocation: Allocation; reasons: Record<string, string> }) {
+export function CoverRows({ allocation, reasons, season }: { allocation: Allocation; reasons: Record<string, string>; season: Season }) {
   return (
     <ul className="divide-y divide-line">
       {entries(allocation).map(([id, v]) => {
@@ -71,7 +72,7 @@ export function CoverRows({ allocation, reasons }: { allocation: Allocation; rea
                   <Pill tone={c.kind === "parametric" ? "teal" : "neutral"}>{c.kind === "parametric" ? "Auto payout" : "Claim"}</Pill>
                 </div>
                 <p className="text-xs text-subtle">
-                  {hkd(coverFor(id, v))} {c.unit}
+                  {hkd(coverFor(id, v, season))} {c.unit}
                 </p>
               </div>
               <span className="text-sm font-medium tabular-nums">{hkd(v)}</span>

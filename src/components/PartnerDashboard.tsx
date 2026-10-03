@@ -3,7 +3,7 @@
 import { ArrowLeft, CheckCircle2, Gift, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { COVERS, type CoverId } from "@/lib/covers";
+import { COVERS, pricingCheck, type CoverId } from "@/lib/covers";
 import { cx, hkd, hktTime, pct } from "@/lib/format";
 import { useHydrated } from "@/lib/hooks";
 import { suggest, type Allocation } from "@/lib/optimiser";
@@ -80,6 +80,8 @@ export function PartnerDashboard() {
           <PreventionTest />
           <ResponsibleAi hydrated={hydrated} />
         </div>
+
+        <PricingTable />
 
         {hydrated && <SessionFeed />}
       </main>
@@ -238,6 +240,56 @@ function ResponsibleAi({ hydrated }: { hydrated: boolean }) {
       <p className="mt-3 rounded-lg bg-mist px-3 py-2 text-xs text-muted">
         Human review queue: <b className="text-navy">{3 + (hydrated ? referred : 0)}</b> claims
       </p>
+    </Card>
+  );
+}
+
+function PricingTable() {
+  const ids = Object.keys(COVERS) as CoverId[];
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold">Do the numbers work?</h2>
+        <p className="text-xs text-subtle">Expected claims = claims per month × average paid. Target loss ratio 50–60%. Estimates to validate with the insurer.</p>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="text-left text-xs text-subtle">
+            <tr className="border-b border-line">
+              <th className="py-2 font-medium">Cover</th>
+              <th className="py-2 text-right font-medium">Premium</th>
+              <th className="py-2 font-medium pl-4">Buys</th>
+              <th className="py-2 text-right font-medium">Claims / month</th>
+              <th className="py-2 text-right font-medium">Avg paid</th>
+              <th className="py-2 text-right font-medium">Expected claims</th>
+              <th className="py-2 text-right font-medium">Loss ratio</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {ids.map((id) => {
+              const c = COVERS[id];
+              const p = pricingCheck(id);
+              return (
+                <tr key={id}>
+                  <td className="py-2">
+                    <span className="mr-2 inline-block size-2.5 rounded-full" style={{ background: c.color }} />
+                    {c.name}
+                    <span className="block pl-[18px] text-xs text-subtle">{c.pricing.note}</span>
+                  </td>
+                  <td className="py-2 text-right tabular-nums">{hkd(p.typicalHKD)}</td>
+                  <td className="py-2 pl-4 text-muted">
+                    {hkd(p.cover)} {c.unit}
+                  </td>
+                  <td className="py-2 text-right tabular-nums">{+(c.pricing.frequency * 100).toFixed(2)}%</td>
+                  <td className="py-2 text-right tabular-nums">{hkd(p.avgPaid)}</td>
+                  <td className="py-2 text-right tabular-nums">{hkd(Math.round(p.expectedHKD * 10) / 10)}</td>
+                  <td className="py-2 text-right font-medium tabular-nums">{Math.round(p.lossRatio * 100)}%</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

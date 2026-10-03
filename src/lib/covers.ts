@@ -1,6 +1,27 @@
-export type CoverId = "weatherIncome" | "device" | "accident" | "travel" | "flightDelay";
+import type { Season } from "./profile";
+
+export type CoverId =
+  | "weatherIncome"
+  | "device"
+  | "accident"
+  | "travel"
+  | "flightDelay"
+  | "bicycle"
+  | "helper"
+  | "mtrDisruption"
+  | "scam";
 
 export type CoverKind = "parametric" | "indemnity";
+
+/** Pricing check for one cover at a typical premium (prototype estimates to validate with the insurer). */
+export interface Pricing {
+  typicalHKD: number;
+  /** Expected claim events per insured month. */
+  frequency: number;
+  /** Average amount paid per claim. Omitted for parametric covers, which pay the cover amount. */
+  avgClaimHKD?: number;
+  note: string;
+}
 
 export interface Cover {
   id: CoverId;
@@ -8,13 +29,23 @@ export interface Cover {
   short: string;
   kind: CoverKind;
   color: string;
-  /** HK$ of cover bought by each HK$1 of monthly premium. */
-  leverage: number;
+  /**
+   * HK$ of cover bought by each HK$1 of monthly premium. Seasonal covers are priced
+   * per season, so the same premium buys less cover when the risk is higher.
+   */
+  leverage: number | Record<Season, number>;
   /** How the cover amount reads, e.g. "per signal day". */
   unit: string;
   trigger: string;
+  /** Smallest monthly premium the cover can be sold at, when above the general HK$10 minimum. */
+  minHKD?: number;
+  pricing: Pricing;
 }
 
+/*
+ * Leverage is set so expected claims (frequency × average paid) land at a 50–60% loss ratio
+ * at a typical premium. Figures are prototype estimates to validate with the underwriting partner.
+ */
 export const COVERS: Record<CoverId, Cover> = {
   weatherIncome: {
     id: "weatherIncome",
@@ -22,9 +53,10 @@ export const COVERS: Record<CoverId, Cover> = {
     name: "Weather income",
     kind: "parametric",
     color: "#00BAC7",
-    leverage: 10,
+    leverage: { dry: 15, typhoon: 1.2 },
     unit: "per signal day",
-    trigger: "Pays automatically when HKO issues Signal 8+ or a Black Rainstorm warning during your working hours.",
+    trigger: "Pays automatically when HKO issues Signal 8+ or a Black Rainstorm warning during your working hours. Priced by season.",
+    pricing: { typicalHKD: 40, frequency: 0.5, note: "Typhoon season. Dry season ≈0.04 signal days/month, so HK$15 buys HK$225/day" },
   },
   device: {
     id: "device",
@@ -32,9 +64,10 @@ export const COVERS: Record<CoverId, Cover> = {
     name: "Device",
     kind: "indemnity",
     color: "#534F85",
-    leverage: 100,
+    leverage: 80,
     unit: "repair limit",
-    trigger: "Screen or accidental damage, assessed from a photo. 14-day waiting period on new cover.",
+    trigger: "Screen or accidental damage, assessed from a photo. HK$300 excess, 14-day waiting period on new cover.",
+    pricing: { typicalHKD: 35, frequency: 0.025, avgClaimHKD: 800, note: "HK$300 excess; riders claim more often" },
   },
   accident: {
     id: "accident",
@@ -44,7 +77,8 @@ export const COVERS: Record<CoverId, Cover> = {
     color: "#E3D900",
     leverage: 2000,
     unit: "benefit",
-    trigger: "Hospital or injury claim with a medical report.",
+    trigger: "Lump sum for accidental death or permanent disability, plus accidental medical expenses up to 5% of the benefit.",
+    pricing: { typicalHKD: 30, frequency: 0.004, avgClaimHKD: 3500, note: "Mostly medical claims; occupation-rated for riders" },
   },
   travel: {
     id: "travel",
@@ -52,9 +86,10 @@ export const COVERS: Record<CoverId, Cover> = {
     name: "Travel",
     kind: "indemnity",
     color: "#7FDCE3",
-    leverage: 2500,
-    unit: "medical & baggage",
-    trigger: "Medical, baggage and cancellation claims while abroad.",
+    leverage: 10000,
+    unit: "medical abroad",
+    trigger: "Medical treatment abroad, including evacuation. HK$500 excess.",
+    pricing: { typicalHKD: 40, frequency: 0.01, avgClaimHKD: 2200, note: "Medical abroad only, HK$500 excess" },
   },
   flightDelay: {
     id: "flightDelay",
@@ -62,10 +97,70 @@ export const COVERS: Record<CoverId, Cover> = {
     name: "Flight delay",
     kind: "parametric",
     color: "#A29FB9",
-    leverage: 20,
+    leverage: 9,
     unit: "per 3h delay",
     trigger: "Pays automatically when your flight is delayed 3 hours or more.",
+    pricing: { typicalHKD: 20, frequency: 0.06, note: "≈3% of flights, ~2 flights a month" },
+  },
+  bicycle: {
+    id: "bicycle",
+    short: "Bicycle",
+    name: "Bicycle theft & damage",
+    kind: "indemnity",
+    color: "#12A150",
+    leverage: 200,
+    unit: "bike cover",
+    trigger: "Theft (with a police report and the bike locked) and accidental damage to a pedal bicycle.",
+    pricing: { typicalHKD: 25, frequency: 0.008, avgClaimHKD: 1500, note: "Pedal bikes; locked theft or damage" },
+  },
+  helper: {
+    id: "helper",
+    short: "Helper",
+    name: "Domestic helper",
+    kind: "indemnity",
+    color: "#FF8A65",
+    leverage: 500,
+    unit: "medical, plus statutory compensation",
+    trigger: "Employees' compensation as required by law, plus your helper's hospital and clinic costs. Continuous cover; can't be paused.",
+    minHKD: 50,
+    pricing: { typicalHKD: 60, frequency: 0.045, avgClaimHKD: 700, note: "Mostly clinic visits; statutory EC claims rare" },
+  },
+  mtrDisruption: {
+    id: "mtrDisruption",
+    short: "MTR delay",
+    name: "MTR disruption",
+    kind: "parametric",
+    color: "#B71C5B",
+    leverage: 10,
+    unit: "per disruption",
+    trigger: "Pays automatically when your MTR line has a 30-minute-plus disruption during your commute window.",
+    pricing: { typicalHKD: 10, frequency: 0.05, note: "30 min+ disruption on your line in your commute window" },
+  },
+  scam: {
+    id: "scam",
+    short: "Scam",
+    name: "Scam & e-wallet fraud",
+    kind: "indemnity",
+    color: "#6A5ACD",
+    leverage: 1500,
+    unit: "fraud loss cover",
+    trigger: "Unauthorised e-wallet or card transactions and reported online scams, with a police report.",
+    pricing: { typicalHKD: 10, frequency: 0.0003, avgClaimHKD: 15000, note: "≈1 in 300 users a year; losses usually hit the limit" },
   },
 };
 
-export const coverFor = (id: CoverId, premiumHKD: number) => premiumHKD * COVERS[id].leverage;
+export const leverageOf = (id: CoverId, season: Season) => {
+  const l = COVERS[id].leverage;
+  return typeof l === "number" ? l : l[season];
+};
+
+export const coverFor = (id: CoverId, premiumHKD: number, season: Season) => Math.round(premiumHKD * leverageOf(id, season));
+
+/** Expected monthly claims cost and loss ratio at the cover's typical premium. */
+export const pricingCheck = (id: CoverId, season: Season = "typhoon") => {
+  const { typicalHKD, frequency, avgClaimHKD } = COVERS[id].pricing;
+  const cover = coverFor(id, typicalHKD, season);
+  const avgPaid = avgClaimHKD ?? cover;
+  const expectedHKD = frequency * avgPaid;
+  return { typicalHKD, cover, avgPaid, expectedHKD, lossRatio: expectedHKD / typicalHKD };
+};

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { CoverId } from "./covers";
 import type { Allocation, RiskFactor } from "./optimiser";
 import { TASKS, type TaskId } from "./prevention";
-import { CHOICE_KEYS, DEFAULT_QUESTIONS, isChoice, matchKeywords, type ChoiceKey, type Profile, type Question } from "./profile";
+import { CHOICE_KEYS, DEFAULT_QUESTIONS, isChoice, matchKeywords, type ChoiceKey, type Profile, type Question, type Season } from "./profile";
 
 /** Contracts shared by the client, the /api/ai route and the saved-reply fallbacks. */
 
@@ -17,7 +17,7 @@ export const outputs = {
   questionnaire: z.object({
     intro: text(160),
     questions: z.array(
-      z.object({ key: z.enum(["job", "commute", "devices", "plans"]), prompt: text(80), options: z.array(z.object({ value: z.string(), label: text(32) })) }),
+      z.object({ key: z.enum(["job", "commute", "devices", "plans", "home"]), prompt: text(80), options: z.array(z.object({ value: z.string(), label: text(32) })) }),
     ),
   }),
   interpret: z.object({ answers: z.record(z.string(), z.string()) }),
@@ -37,8 +37,8 @@ export const outputs = {
 export interface Inputs {
   questionnaire: { channel: string; month: string };
   interpret: { answers: Partial<Record<ChoiceKey, string>> };
-  onboard: { name: string; profile: Profile; allocation: Allocation; factors: RiskFactor[]; notes: string[] };
-  rebalance: { name: string; month: string; trigger: string; current: Allocation; suggested: Allocation; factors: RiskFactor[] };
+  onboard: { name: string; profile: Profile; season: Season; allocation: Allocation; factors: RiskFactor[]; notes: string[] };
+  rebalance: { name: string; month: string; season: Season; trigger: string; current: Allocation; suggested: Allocation; factors: RiskFactor[] };
   verify: { taskId: TaskId; image: string };
   claim: { image: string; limitHKD: number };
 }
@@ -59,7 +59,7 @@ const factorReasons = (factors: RiskFactor[]) =>
 /** Saved replies: used in demo mode, offline, or whenever the live AI is slow or returns invalid JSON. */
 export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
   questionnaire: () => ({
-    intro: "Four quick taps and a budget. Pick the closest answer, or type your own.",
+    intro: "Five quick taps and a budget. Pick the closest answer, or type your own.",
     questions: DEFAULT_QUESTIONS,
   }),
   interpret: ({ answers }) => ({
