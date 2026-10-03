@@ -1,14 +1,14 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { fallbacks, type Output, type Source } from "./ai";
-import { COVERS, coverFor } from "./covers";
+import { COVERS, coverFor, type CoverId } from "./covers";
 import { withinHours } from "./hko";
 import { TRIGGERS, type Trigger, type TriggerKind } from "./triggers";
 import { suggest, type Allocation } from "./optimiser";
 import { PERSONAS, type PersonaId } from "./personas";
 import { PLANS, priceOf, type PlanId } from "./plans";
-import { scoreOf, type TaskId } from "./prevention";
-import { rewardById, totalEarned, voucherCode, type RewardId } from "./rewards";
+import { scoreOf, type PreventionTask } from "./prevention";
+import { bonusFrom, LOYALTY, rewardById, totalEarned, voucherCode, type RewardChoice, type RewardId } from "./rewards";
 import type { Context, Plans, Profile } from "./profile";
 
 export type Screen = "onboarding" | "home" | "plan" | "prevent" | "claims";
@@ -22,11 +22,19 @@ export interface Rebalance {
 }
 
 export interface Verified {
-  taskId: TaskId;
+  taskId: string;
+  title: string;
+  cover: CoverId;
+  perk: RewardId;
+  points: number;
   cycle: number;
   reason: string;
   source: Source | "device";
   at: string;
+  /** The AI's (or rule's) suggested reward and why; the user's choice once made. */
+  recommended: RewardChoice;
+  rewardWhy: string;
+  reward?: RewardChoice;
 }
 
 export interface Payout {
@@ -37,6 +45,8 @@ export interface Payout {
   issueTime: string;
   paidAt: string;
   source: "live" | "simulated";
+  /** The user swapped the cash for a partner alternative (e.g. a future-event credit). */
+  swapped?: { title: string; valueHKD: number };
 }
 
 export interface Claim extends Output<"claim"> {
@@ -44,6 +54,10 @@ export interface Claim extends Output<"claim"> {
   at: string;
   payout: number;
   source: Source;
+  /** For approved claims: cash, or a partner repair with a loaner phone. Chosen by the user. */
+  settlement?: "cash" | "repair";
+  /** Sent for human review: by random audit, risk rules or the user's appeal. */
+  review?: "random audit" | "appeal";
 }
 
 export interface LogEvent {
@@ -57,6 +71,14 @@ export interface Redemption {
   id: string;
   rewardId: RewardId;
   code: string;
+  at: string;
+  /** Bought with points, or granted directly as the reward for a verified action. */
+  via: "points" | "action";
+}
+
+export interface LoyaltyAward {
+  label: string;
+  points: number;
   at: string;
 }
 
@@ -79,6 +101,11 @@ interface PersonaState {
   rebalance: Rebalance | null;
   verified: Verified[];
   redemptions: Redemption[];
+  loyalty: LoyaltyAward[];
+  /** Extra cover in force this cycle, earned as prevention rewards last cycle. */
+  bonus: Allocation;
+  /** AI-written prevention actions for the user's upcoming plans. */
+  generated: { actions: PreventionTask[]; source: Source } | null;
   wallet: number;
   payouts: Payout[];
   claims: Claim[];
@@ -106,7 +133,12 @@ interface State extends PersonaState {
   keepCurrent: () => void;
   advanceCycle: () => void;
   redeem: (id: RewardId) => void;
-  verifyTask: (taskId: TaskId, reason: string, source: Verified["source"]) => void;
+  verifyTask: (task: PreventionTask, result: { reason: string; source: Verified["source"]; recommended: RewardChoice; rewardWhy: string }) => void;
+  chooseReward: (taskId: string, choice: RewardChoice) => void;
+  setGenerated: (g: State["generated"]) => void;
+  settleClaim: (id: string, settlement: "cash" | "repair") => void;
+  appealClaim: (id: string) => void;
+  swapPayout: (id: string) => void;
   pay: (trigger: Trigger, source: Payout["source"]) => void;
   addClaim: (result: Output<"claim">, source: Source, limit: number) => void;
   setScreen: (s: Screen) => void;
@@ -133,6 +165,9 @@ const freshPersona = (id: PersonaId): PersonaState => ({
   rebalance: null,
   verified: [],
   redemptions: [],
+  loyalty: [],
+  bonus: {},
+  generated: null,
   wallet: PERSONAS[id].walletHKD,
   payouts: [],
   claims: [],
@@ -216,8 +251,14 @@ export const useStore = create<State>()(
           const persona = PERSONAS[s.personaId];
           const suggested = suggest(s.profile, nextContextOf(s)!, s.plan);
           const next = s.next ?? { plan: s.plan, allocation: suggested.allocation };
+          const noClaims = s.claims.length === 0;
           set({
             cycle: 1,
+            bonus: bonusFrom(s.verified, 0),
+            loyalty: noClaims ? [{ label: "No-claim month", points: LOYALTY.noClaimMonthPoints, at: now() }, ...s.loyalty] : s.loyalty,
+            toast: noClaims
+              ? { title: `+${LOYALTY.noClaimMonthPoints} loyalty points`, body: "No claims last month. Thanks for staying safe.", tone: "reward" }
+              : null,
             plan: next.plan,
             current: next.allocation,
             reasons:
@@ -233,7 +274,7 @@ export const useStore = create<State>()(
           if (pointsOf(s) < reward.points) return;
           const cash = reward.kind === "cash" ? reward.valueHKD : 0;
           set({
-            redemptions: [{ id: crypto.randomUUID(), rewardId: id, code: voucherCode(), at: now() }, ...s.redemptions],
+            redemptions: [{ id: crypto.randomUUID(), rewardId: id, code: voucherCode(), at: now(), via: "points" }, ...s.redemptions],
             wallet: s.wallet + cash,
             toast: {
               title: cash ? `HK$${cash} added to your wallet` : `${reward.title} is ready`,
@@ -244,13 +285,43 @@ export const useStore = create<State>()(
           log("reward", `Redeemed ${reward.title} (${reward.points} pts)`);
         },
 
-        verifyTask: (taskId, reason, source) => {
-          set((s) => ({
-            verified: [...s.verified, { taskId, cycle: s.cycle, reason, source, at: now() }],
-            lastSource: source === "device" ? s.lastSource : source,
-          }));
-          log("prevention", `Verified prevention task: ${taskId}`);
+        verifyTask: (task, { reason, source, recommended, rewardWhy }) => {
+          const entry: Verified = {
+            taskId: task.id,
+            title: task.title,
+            cover: task.cover,
+            perk: task.perk,
+            points: task.points,
+            cycle: get().cycle,
+            reason,
+            source,
+            at: now(),
+            recommended,
+            rewardWhy,
+          };
+          set((s) => ({ verified: [...s.verified, entry], lastSource: source === "device" ? s.lastSource : source }));
+          log("prevention", `Verified prevention action: ${task.title}`);
         },
+
+        chooseReward: (taskId, choice) => {
+          const s = get();
+          const v = s.verified.find((x) => x.taskId === taskId && x.cycle === s.cycle);
+          if (!v || v.reward) return;
+          const perk = rewardById(v.perk);
+          set({
+            verified: s.verified.map((x) => (x === v ? { ...x, reward: choice } : x)),
+            redemptions:
+              choice === "perk" ? [{ id: crypto.randomUUID(), rewardId: perk.id, code: voucherCode(), at: now(), via: "action" }, ...s.redemptions] : s.redemptions,
+            toast: {
+              title: choice === "cover" ? `Extra ${lowerFirst(COVERS[v.cover].name)} cover next month` : choice === "perk" ? `${perk.title} is yours` : `+${v.points} points banked`,
+              body: choice === "perk" ? `From ${perk.partner}. Saved under My rewards.` : choice === "cover" ? "Added automatically from your next cycle." : "Redeem them for cash coupons and vouchers.",
+              tone: "reward",
+            },
+          });
+          log("reward", `Reward chosen for ${v.title}: ${choice === "perk" ? perk.title : choice}`);
+        },
+
+        setGenerated: (generated) => set({ generated }),
 
         pay: (trigger, source) => {
           const s = get();
@@ -260,7 +331,7 @@ export const useStore = create<State>()(
 
           const persona = PERSONAS[s.personaId];
           const { cover, issuer, share, inHours, because } = TRIGGERS[trigger.kind];
-          const premium = s.current[cover] ?? 0;
+          const premium = (s.current[cover] ?? 0) + (s.current[cover] ? (s.bonus[cover] ?? 0) : 0);
           if (premium <= 0) {
             set({ toast: { title: trigger.label, body: `No ${lowerFirst(COVERS[cover].name)} cover on your plan this month.`, tone: "info" } });
             return;
@@ -284,9 +355,48 @@ export const useStore = create<State>()(
 
         addClaim: (result, source, limit) => {
           const payout = result.decision === "approve" ? Math.min(result.estimateHKD, limit) : 0;
-          const claim: Claim = { ...result, id: crypto.randomUUID(), at: now(), payout, source };
-          set((s) => ({ claims: [claim, ...s.claims], wallet: s.wallet + payout, lastSource: source }));
-          log("claim", payout ? `Device claim approved: HK$${payout}` : "Device claim referred to a human handler");
+          const id = crypto.randomUUID();
+          // A random sample of automated approvals is re-checked by a person (1 in 20 in production).
+          const audited = payout > 0 && parseInt(id.slice(0, 2), 16) < 13;
+          const claim: Claim = { ...result, id, at: now(), payout, source, review: audited ? "random audit" : undefined };
+          set((s) => ({ claims: [claim, ...s.claims], lastSource: source }));
+          log("claim", payout ? `Device claim approved: HK$${payout}${audited ? " (random audit)" : ""}` : "Device claim referred to a human handler");
+        },
+
+        settleClaim: (id, settlement) => {
+          const s = get();
+          const claim = s.claims.find((c) => c.id === id);
+          if (!claim || claim.settlement || !claim.payout) return;
+          set({
+            claims: s.claims.map((c) => (c.id === id ? { ...c, settlement } : c)),
+            wallet: s.wallet + (settlement === "cash" ? claim.payout : 0),
+            toast:
+              settlement === "cash"
+                ? { title: `HK$${claim.payout} paid to your wallet`, body: "Device claim settled in cash.", tone: "payout" }
+                : { title: "Repair booked at FixIt", body: "Free repair, no excess, and a loaner phone while you wait.", tone: "payout" },
+          });
+          log("claim", settlement === "cash" ? `Claim settled in cash: HK$${claim.payout}` : "Claim settled by partner repair with a loaner phone");
+        },
+
+        appealClaim: (id) => {
+          set((s) => ({
+            claims: s.claims.map((c) => (c.id === id ? { ...c, review: "appeal" } : c)),
+            toast: { title: "Sent to a claims handler", body: "A person will review your claim within one working day.", tone: "info" },
+          }));
+          log("claim", "Customer asked for a human review");
+        },
+
+        swapPayout: (id) => {
+          const s = get();
+          const payout = s.payouts.find((p) => p.id === id);
+          if (!payout || payout.swapped) return;
+          const credit = { title: "Future concert credit", valueHKD: Math.round(payout.amount * 1.6) };
+          set({
+            payouts: s.payouts.map((p) => (p.id === id ? { ...p, swapped: credit } : p)),
+            wallet: s.wallet - payout.amount,
+            toast: { title: `HK$${credit.valueHKD} concert credit added`, body: "Swapped from your cash payout. Use it on StageLine Tickets.", tone: "reward" },
+          });
+          log("reward", `Payout swapped for a HK$${credit.valueHKD} event credit`);
         },
 
         setScreen: (screen) => set({ screen }),
@@ -303,7 +413,7 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 5,
+      version: 6,
       // Older saved demos used different persona ids; start fresh rather than migrate.
       migrate: () => ({}) as State,
       storage: safeStorage,
@@ -338,14 +448,21 @@ export const contextOf = (s: State): Context => withPlans(s.cycle === 0 ? person
 
 export const nextContextOf = (s: State): Context | null => (s.cycle === 0 ? withPlans(personaOf(s).next, s.profile.plans) : null);
 
-export const scoreOfState = (s: State) => scoreOf(personaOf(s).baseScore, s.verified.map((v) => v.taskId));
+export const scoreOfState = (s: State) => scoreOf(personaOf(s).baseScore, s.verified);
 
 export const doneThisCycle = (s: State) => s.verified.filter((v) => v.cycle === s.cycle).map((v) => v.taskId);
 
-/** Points balance: starting points plus capped monthly earnings, minus redemptions. */
+/** Points balance: starting points, capped prevention earnings and loyalty awards, minus points spent. */
 export const pointsOf = (s: {
   personaId: PersonaId;
-  verified: Pick<Verified, "taskId" | "cycle">[];
-  redemptions: Pick<Redemption, "rewardId">[];
+  verified: Pick<Verified, "cycle" | "points" | "reward">[];
+  redemptions: Pick<Redemption, "rewardId" | "via">[];
+  loyalty?: Pick<LoyaltyAward, "points">[];
 }) =>
-  PERSONAS[s.personaId].startPoints + totalEarned(s.verified) - s.redemptions.reduce((sum, r) => sum + rewardById(r.rewardId).points, 0);
+  PERSONAS[s.personaId].startPoints +
+  totalEarned(s.verified) +
+  (s.loyalty ?? []).reduce((sum, l) => sum + l.points, 0) -
+  s.redemptions.filter((r) => r.via === "points").reduce((sum, r) => sum + rewardById(r.rewardId).points, 0);
+
+/** Extra cover earned this cycle that will apply next cycle. */
+export const pendingBonus = (s: State) => bonusFrom(s.verified, s.cycle);

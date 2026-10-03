@@ -60,19 +60,32 @@ function Stage() {
   );
 }
 
+const LOOP = [
+  ["Understand", "today's context and plans for the next 3 months"],
+  ["Protect", "a small plan aimed at what you care about"],
+  ["Prevent", "actions generated for each event"],
+  ["Verify", "AI, device data and human audit"],
+  ["Reward", "extra cover, partner perks or points"],
+  ["Recover", "cash, automatic payout or partner fulfilment"],
+  ["Learn", "better protection and rewards next time"],
+];
+
 function Intro() {
   return (
     <div className="hidden w-72 text-white xl:block">
       <Logo className="text-3xl" />
       <p className="mt-3 text-xl font-medium">Protection that sees what&apos;s coming.</p>
       <p className="mt-3 text-sm leading-relaxed text-lilac">
-        Pick a monthly plan. AI aims it where your risk is right now, pays out automatically when a covered event happens, and rewards you with cash coupons and vouchers when you prevent a loss.
+        For people traditional insurance never reaches: small monthly plans, no jargon, protection for what you actually care about, and value
+        even when nothing goes wrong.
       </p>
-      <ol className="mt-6 space-y-2 text-sm">
-        {["Plan-based bundle", "Parametric payouts", "Verified prevention", "Points & rewards"].map((step, i) => (
-          <li key={step} className="flex items-center gap-3">
-            <span className="grid size-6 place-items-center rounded-full bg-teal text-xs font-bold text-navy">{i + 1}</span>
-            {step}
+      <ol className="mt-5 space-y-1.5 text-sm">
+        {LOOP.map(([step, detail], i) => (
+          <li key={step} className="flex items-start gap-3">
+            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-teal text-[11px] font-bold text-navy">{i + 1}</span>
+            <span>
+              <span className="font-medium">{step}</span> <span className="text-lilac">· {detail}</span>
+            </span>
           </li>
         ))}
       </ol>

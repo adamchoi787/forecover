@@ -1,7 +1,6 @@
 import type { Inputs, Task } from "./ai";
 import { COVERS, coverFor } from "./covers";
 import type { Allocation } from "./optimiser";
-import { TASKS } from "./prevention";
 import { CHOICES, CHOICE_KEYS, labelFor, type Profile, type Season } from "./profile";
 import type { Message } from "./kimi";
 import { PLANS, priceOf } from "./plans";
@@ -38,7 +37,7 @@ export const prompts: { [T in Task]: (input: Inputs[T]) => Message[] } = {
       content: `Write a short multiple-choice onboarding questionnaire for a new user arriving from: ${channel}. It is ${month} in Hong Kong.
 Ask exactly one question per key below, in this order. Use only the listed values; pick the 2-4 most relevant for this audience, most likely first, and write your own short label for each.
 ${describeChoices()}
-Users can always type their own answer, so do not add an "Other" option.
+For "plans", ask about the next 3 months. Users can always type their own answer, so do not add an "Other" option.
 Return {"intro": string (one sentence, max 18 words, friendly, says it takes seconds), "questions": [{"key": string, "prompt": string (max 9 words), "options": [{"value": string, "label": string (max 4 words)}]}]}.`,
     },
   ],
@@ -81,24 +80,34 @@ Return {"headline": string (max 8 words), "rationale": string (2 sentences: why 
     },
   ],
 
-  verify: ({ taskId, image: url }) => {
-    const task = TASKS.find((t) => t.id === taskId)!;
-    return [
-      { role: "system", content: `${RULES}\nYou verify prevention photos strictly. If unsure, fail it and say what to retake.` },
-      {
-        role: "user",
-        content: [
-          image(url),
-          {
-            type: "text",
-            text: `Prevention task: "${task.title}". Pass only if the photo clearly shows: ${task.criteria}
-${task.screenshot ? "Screenshots are expected for this task." : "Also fail screenshots of other screens, stock-looking images or obviously edited photos."}
-Return {"pass": boolean, "confidence": number 0-1, "reason": string (one sentence the user sees)}.`,
-          },
-        ],
-      },
-    ];
-  },
+  verify: ({ title, criteria, screenshot, image: url, user, perk }) => [
+    { role: "system", content: `${RULES}\nYou verify prevention photos strictly. If unsure, fail it and say what to retake.` },
+    {
+      role: "user",
+      content: [
+        image(url),
+        {
+          type: "text",
+          text: `Prevention action: "${title}". Pass only if the photo clearly shows: ${criteria}
+${screenshot ? "Screenshots are expected for this action." : "Also fail screenshots of other screens, stock-looking images or obviously edited photos."}
+The user: ${user}. If it passes, recommend the reward they would value most: "cover" (extra cover next month), "perk" (${perk}) or "points" (flexible points for cash coupons and vouchers).
+Return {"pass": boolean, "confidence": number 0-1, "reason": string (one sentence the user sees), "reward": "cover"|"perk"|"points", "rewardWhy": string (max 14 words, why this reward suits them)}.`,
+        },
+      ],
+    },
+  ],
+
+  prevent: ({ name, upcoming, covers }) => [
+    { role: "system", content: RULES },
+    {
+      role: "user",
+      content: `${name}'s known plans over the next 3 months: ${upcoming.map((u) => `${u.when}: ${u.what}`).join("; ")}.
+Active covers: ${covers.join(", ")}.
+For the most important plan, identify a controllable cause of loss and write 1-2 short prevention actions the user can prove with one photo or screenshot.
+Each action must protect one of the active covers. Avoid generic advice.
+Return {"actions": [{"cover": one of [${covers.join(", ")}], "title": string (max 6 words), "detail": string (max 16 words, what to photograph), "criteria": string (what the photo must clearly show to pass), "screenshot": boolean (true if a screenshot is the natural proof)}]}.`,
+    },
+  ],
 
   claim: ({ image: url, limitHKD }) => [
     {

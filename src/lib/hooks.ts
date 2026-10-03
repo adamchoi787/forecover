@@ -5,7 +5,9 @@ import { create } from "zustand";
 import { askAI } from "./client";
 import { simulatedWarnsum, toStatus, type WeatherKind, type WeatherStatus } from "./hko";
 import { simulatedTrigger } from "./triggers";
+import type { CoverId } from "./covers";
 import { suggest } from "./optimiser";
+import { GENERATED_POINTS, PERK_BY_COVER, type PreventionTask } from "./prevention";
 import { nextContextOf, personaOf, useStore } from "./store";
 
 const POLL_MS = 60_000;
@@ -96,4 +98,40 @@ export function useHydrated() {
     Promise.resolve(useStore.persist.rehydrate()).finally(() => setReady(true));
   }, []);
   return ready;
+}
+
+let preventInFlight = false;
+
+/** Fetches AI-written prevention actions for the user's upcoming plans, once per persona session. */
+export function useGeneratedPrevention() {
+  const generated = useStore((s) => s.generated);
+  const needed = useStore((s) => s.onboarded && !s.generated);
+
+  useEffect(() => {
+    if (!needed || preventInFlight) return;
+    preventInFlight = true;
+    const s = useStore.getState();
+    const persona = personaOf(s);
+    const covers = Object.keys(s.current) as CoverId[];
+    askAI("prevent", { name: persona.name, upcoming: persona.upcoming, covers }, s.forceSaved)
+      .then(({ data, source }) => {
+        if (useStore.getState().personaId !== persona.id) return;
+        const actions: PreventionTask[] = data.actions.map((a, i) => ({
+          id: `gen-${persona.id}-${i}`,
+          cover: a.cover as CoverId,
+          title: a.title,
+          detail: a.detail,
+          verify: "photo",
+          criteria: a.criteria,
+          screenshot: a.screenshot,
+          points: GENERATED_POINTS,
+          perk: PERK_BY_COVER[a.cover as CoverId],
+          generated: true,
+        }));
+        useStore.getState().setGenerated({ actions, source });
+      })
+      .finally(() => (preventInFlight = false));
+  }, [needed]);
+
+  return generated;
 }

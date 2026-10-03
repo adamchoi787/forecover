@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CloudLightning, Smartphone, UserRound, Zap } from "lucide-react";
+import { CheckCircle2, CloudLightning, ShieldQuestion, Smartphone, Ticket, UserRound, Wallet, Wrench, Zap } from "lucide-react";
 import { useState } from "react";
 import { askAI } from "@/lib/client";
 import { coverFor } from "@/lib/covers";
@@ -44,18 +44,22 @@ export function Claims() {
 }
 
 function PayoutCard({ payout }: { payout: Payout }) {
+  const swap = useStore((s) => s.swapPayout);
   const seconds = Math.max(1, Math.round((Date.parse(payout.paidAt) - Date.parse(payout.issueTime)) / 1000));
   const steps = [
-    { icon: CloudLightning, text: `${payout.issuer} reported ${payout.label}`, time: payout.issueTime },
-    { icon: Zap, text: "Trigger matched your cover and hours", time: payout.paidAt },
+    { icon: CloudLightning, text: `${payout.issuer}: ${payout.label}`, time: payout.issueTime },
+    { icon: Zap, text: "Matched to your cover", time: payout.paidAt },
     { icon: CheckCircle2, text: `${hkd(payout.amount)} paid to wallet`, time: payout.paidAt },
   ];
+  const isEvent = payout.issuer === "Organiser";
 
   return (
     <Card className="animate-rise">
       <div className="flex items-center justify-between">
-        <p className="font-medium">{hkd(payout.amount)} · {payout.label}</p>
-        <Pill tone={payout.source === "live" ? "teal" : "neutral"}>{payout.source === "live" ? "Live HKO" : "Simulated"}</Pill>
+        <p className="font-medium">
+          {hkd(payout.amount)} · {payout.label}
+        </p>
+        <Pill tone={payout.source === "live" ? "teal" : "neutral"}>{payout.source === "live" ? "Live" : "Simulated"}</Pill>
       </div>
       <ol className="mt-3 space-y-2 border-l border-line pl-4">
         {steps.map(({ icon: Icon, text, time }) => (
@@ -66,7 +70,21 @@ function PayoutCard({ payout }: { payout: Payout }) {
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-[11px] text-subtle">Signal to payout: {seconds}s · no claim form</p>
+      <p className="mt-2 text-[11px] text-subtle">Event to payout: {seconds}s · no claim form</p>
+      {isEvent &&
+        (payout.swapped ? (
+          <p className="mt-2 flex items-center gap-1.5 rounded-xl bg-sun/20 p-2.5 text-xs">
+            <Ticket className="size-4" /> Swapped for a {hkd(payout.swapped.valueHKD)} {payout.swapped.title.toLowerCase()}
+          </p>
+        ) : (
+          <button onClick={() => swap(payout.id)} className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-teal bg-ice/60 p-2.5 text-left">
+            <Ticket className="size-4 shrink-0 text-teal-dark" />
+            <span className="text-xs">
+              <span className="block font-medium">Prefer a {hkd(Math.round(payout.amount * 1.6))} credit for a future concert?</span>
+              <span className="text-subtle">Optional. Swap your cash for StageLine credit; keeping the cash is fine too.</span>
+            </span>
+          </button>
+        ))}
     </Card>
   );
 }
@@ -74,7 +92,7 @@ function PayoutCard({ payout }: { payout: Payout }) {
 function DeviceClaim() {
   const forceSaved = useStore((s) => s.forceSaved);
   const addClaim = useStore((s) => s.addClaim);
-  const limit = useStore((s) => coverFor("device", s.current.device ?? 0, contextOf(s).season));
+  const limit = useStore((s) => coverFor("device", (s.current.device ?? 0) + (s.bonus.device ?? 0), contextOf(s).season));
   const [busy, setBusy] = useState(false);
 
   async function submit(image: string) {
@@ -107,7 +125,11 @@ function DeviceClaim() {
 }
 
 function ClaimResult({ claim }: { claim: Claim }) {
+  const settle = useStore((s) => s.settleClaim);
+  const appeal = useStore((s) => s.appealClaim);
   const approved = claim.decision === "approve";
+  const paid = claim.settlement === "cash" ? hkd(claim.payout) : claim.settlement === "repair" ? "Repair" : approved ? "Your choice" : "Pending";
+
   return (
     <Card className="animate-rise space-y-2">
       <div className="flex items-center justify-between">
@@ -121,10 +143,42 @@ function ClaimResult({ claim }: { claim: Claim }) {
       <div className="grid grid-cols-3 gap-2 text-center text-xs">
         <Stat label="Severity" value={claim.severity} />
         <Stat label="Estimate" value={hkd(claim.estimateHKD)} />
-        <Stat label="Paid" value={approved ? hkd(claim.payout) : "Pending"} />
+        <Stat label="Settled" value={paid} />
       </div>
       <p className="text-xs text-muted">{claim.reason}</p>
-      {!approved && <p className="text-xs text-subtle">AI never declines a claim. A person will review this within one working day.</p>}
+
+      {approved && !claim.settlement && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium">How would you like it settled?</p>
+          <button onClick={() => settle(claim.id, "cash")} className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-white p-2.5 text-left hover:border-teal">
+            <Wallet className="size-4 shrink-0 text-teal-dark" />
+            <span className="flex-1 text-xs">
+              <span className="block font-medium">{hkd(claim.payout)} cash to your wallet</span>
+              <span className="text-subtle">Arrange the repair yourself</span>
+            </span>
+          </button>
+          <button onClick={() => settle(claim.id, "repair")} className="flex w-full items-center gap-2.5 rounded-xl border border-teal bg-ice/60 p-2.5 text-left">
+            <Wrench className="size-4 shrink-0 text-teal-dark" />
+            <span className="flex-1 text-xs">
+              <span className="block font-medium">Free repair at FixIt, plus a loaner phone</span>
+              <span className="text-subtle">No excess, same-day slot, keep working while it&apos;s fixed</span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {claim.review === "random audit" && (
+        <p className="flex items-center gap-1.5 text-xs text-subtle">
+          <ShieldQuestion className="size-3.5" /> Selected for a random human audit. It won&apos;t delay your settlement.
+        </p>
+      )}
+      {!approved && claim.review !== "appeal" && <p className="text-xs text-subtle">AI never declines a claim. A person will review this within one working day.</p>}
+      {approved && !claim.review && (
+        <button onClick={() => appeal(claim.id)} className="text-xs text-subtle underline">
+          Disagree with the estimate? Ask a person to review
+        </button>
+      )}
+      {claim.review === "appeal" && <p className="text-xs text-subtle">A claims handler is reviewing this at your request.</p>}
     </Card>
   );
 }

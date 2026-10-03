@@ -77,7 +77,7 @@ export const DEFAULT_QUESTIONS: Question[] = [
   { key: "job", prompt: "What do you do for work?", options: CHOICES.job },
   { key: "commute", prompt: "How do you usually get around?", options: CHOICES.commute },
   { key: "devices", prompt: "Which devices do you rely on?", options: CHOICES.devices },
-  { key: "plans", prompt: "Anything coming up?", options: CHOICES.plans },
+  { key: "plans", prompt: "Anything coming up in the next 3 months?", options: CHOICES.plans },
   { key: "home", prompt: "Who's at home?", options: CHOICES.home },
 ];
 

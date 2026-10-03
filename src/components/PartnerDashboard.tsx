@@ -10,6 +10,7 @@ import { suggest, type Allocation } from "@/lib/optimiser";
 import { PERSONAS } from "@/lib/personas";
 import { PLAN_IDS, PLANS, priceOf } from "@/lib/plans";
 import { useStore, type LogEvent } from "@/lib/store";
+import { DataLoop, PartnerCapacity, PilotMetrics, RewardEngine, ValueFrameworks } from "./PartnerStrategy";
 import { Card, Logo, Pill } from "./ui";
 
 /* Illustrative figures for the pitch; all placeholders to validate with bolttech mentors. */
@@ -28,7 +29,7 @@ const ECONOMICS = [
   { label: "Expected claims", hkd: 38, note: "≈55% loss ratio before prevention", color: "#534f85" },
   { label: "Partner commission", hkd: 10, note: "≈15% of premium", color: "#ff5a36" },
   { label: "Insurer margin & platform fee", hkd: 13, note: "shared under partnership", color: "#00bac7" },
-  { label: "Prevention rewards", hkd: 5, note: "cash coupons & vouchers, merchant co-funded", color: "#e3d900" },
+  { label: "Prevention rewards", hkd: 5, note: "extra cover, partner perks and points; partly partner-funded", color: "#e3d900" },
   { label: "AI, cloud & operations", hkd: 4, note: "mostly automated", color: "#a29fb9" },
 ];
 
@@ -67,6 +68,7 @@ export function PartnerDashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+        <p className="text-xs text-subtle">Figures are illustrative pilot hypotheses, not bolttech or insurer data. Validate in a pilot.</p>
         <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {KPIS.map((k) => (
             <Card key={k.label}>
@@ -83,6 +85,14 @@ export function PartnerDashboard() {
           <PreventionTest />
           <ResponsibleAi hydrated={hydrated} />
         </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <RewardEngine />
+          <PartnerCapacity />
+          <ValueFrameworks />
+          <DataLoop />
+        </div>
+        <PilotMetrics />
 
         <PlansCard />
         <PricingTable />
@@ -139,7 +149,7 @@ function Economics() {
     <Card>
       <h2 className="font-bold">Monthly economics per subscriber</h2>
       <p className="text-sm text-subtle">
-        On the {ECONOMICS_PLAN.name} plan ({hkd(ECONOMICS_PLAN.monthlyHKD)}/month).
+        On the {ECONOMICS_PLAN.name} plan ({hkd(ECONOMICS_PLAN.monthlyHKD)}/month). Illustrative hypothesis to validate with insurer data.
       </p>
       <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full">
         {ECONOMICS.map((e) => (
@@ -221,7 +231,7 @@ function ResponsibleAi({ hydrated }: { hydrated: boolean }) {
   const referred = useStore((s) => s.claims.filter((c) => c.decision === "refer_to_human").length);
   return (
     <Card>
-      <h2 className="font-bold">Responsible AI</h2>
+      <h2 className="font-bold">Responsible AI and controls</h2>
       <ul className="mt-3 space-y-2 text-sm">
         <li className="flex gap-2">
           <ShieldCheck className="size-4 shrink-0 text-teal" /> Never used in pricing or advice: age, gender, ethnicity, religion, district.
@@ -232,6 +242,15 @@ function ResponsibleAi({ hydrated }: { hydrated: boolean }) {
         <li className="flex gap-2">
           <ShieldCheck className="size-4 shrink-0 text-teal" /> AI can approve or refer a claim, never decline it. Declines by AI: <b>0</b>.
         </li>
+      </ul>
+      <p className="mt-4 text-xs font-medium tracking-wider text-subtle uppercase">Verification and fraud controls</p>
+      <ul className="mt-2 grid gap-1 text-xs text-muted sm:grid-cols-2">
+        <li>• AI checks photos, screenshots and device data</li>
+        <li>• Anomaly scoring on claims and prevention</li>
+        <li>• Random human audit of 1 in 20 automated decisions</li>
+        <li>• Risk-based human review of unusual cases</li>
+        <li>• Appeal to a person on any AI decision</li>
+        <li>• Audits label data and track model quality over time</li>
       </ul>
       <p className="mt-4 text-xs font-medium tracking-wider text-subtle uppercase">Outcome parity audit (claim approval rate)</p>
       <div className="mt-2 space-y-1.5">

@@ -30,6 +30,8 @@ export interface Cover {
   id: CoverId;
   name: string;
   short: string;
+  /** What the user actually cares about, in their words. */
+  protects: string;
   kind: CoverKind;
   color: string;
   /**
@@ -57,6 +59,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "weatherIncome",
     short: "Weather",
     name: "Weather income",
+    protects: "Some income when storms stop work",
     kind: "parametric",
     color: "#00BAC7",
     leverage: { dry: 15, typhoon: 1.2 },
@@ -68,6 +71,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "device",
     short: "Device",
     name: "Device",
+    protects: "Your phone or laptop, and the work that depends on it",
     kind: "indemnity",
     color: "#534F85",
     leverage: 80,
@@ -80,6 +84,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "accident",
     short: "Accident",
     name: "Personal accident",
+    protects: "Your recovery if you're hurt",
     kind: "indemnity",
     color: "#E3D900",
     leverage: 2000,
@@ -91,6 +96,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "travel",
     short: "Travel",
     name: "Travel",
+    protects: "Medical care while you're abroad",
     kind: "indemnity",
     color: "#7FDCE3",
     leverage: 10000,
@@ -103,6 +109,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "flightDelay",
     short: "Flight delay",
     name: "Flight delay",
+    protects: "Your time when a flight runs late",
     kind: "parametric",
     color: "#A29FB9",
     leverage: 9,
@@ -114,6 +121,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "bicycle",
     short: "Bicycle",
     name: "Bicycle theft & damage",
+    protects: "Your bike, parked or on the road",
     kind: "indemnity",
     color: "#12A150",
     leverage: 200,
@@ -126,6 +134,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "helper",
     short: "Helper",
     name: "Domestic helper",
+    protects: "Your helper's health, and your duty as an employer",
     kind: "indemnity",
     color: "#FF8A65",
     leverage: 500,
@@ -138,6 +147,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "mtrDisruption",
     short: "MTR delay",
     name: "MTR disruption",
+    protects: "Getting to work when the MTR stops",
     kind: "parametric",
     color: "#B71C5B",
     leverage: 10,
@@ -149,6 +159,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "scam",
     short: "Scam",
     name: "Scam & e-wallet fraud",
+    protects: "Your money, against scams and fraud",
     kind: "indemnity",
     color: "#6A5ACD",
     leverage: 1500,
@@ -160,6 +171,7 @@ export const COVERS: Record<CoverId, Cover> = {
     id: "event",
     short: "Event",
     name: "Concert & event tickets",
+    protects: "The concert or event you've been waiting for",
     kind: "parametric",
     color: "#EC6A9C",
     leverage: 50,

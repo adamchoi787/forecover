@@ -1,6 +1,6 @@
 # Forecover
 
-**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Pick a monthly plan, let AI aim it where the risk is right now, and earn rewards when you prevent losses.
+**Protection that sees what's coming.** An AI-native protection subscription for people traditional insurance never reaches: people who distrust insurance, have low or unstable income, won't read complex products, or won't commit to an annual policy. Small monthly plans protect what they actually care about, at the moment it matters, and give value even when nothing goes wrong. Gig workers are the first use case, not the whole market.
 
 Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing insurance for an AI-native world*.
 
@@ -11,9 +11,9 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 | 1. Questionnaire | A short multiple-choice questionnaire written by the AI for the channel the user came from. Any question also takes a typed answer, which the AI maps to the closest option. The optimiser proposes a bundle; the AI explains each cover in one line. The user can then **Customise** it (change plan, add or remove any cover, set each amount) or **Edit answers**. |
 | 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
 | 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
-| 4. Prevention | Phone-case photo verified by AI vision earns Forecover Points, redeemable for cash coupons and partner vouchers (e.g. a free screen protector). |
+| 4. Prevention | The AI writes prevention actions for the user's upcoming plans (worked examples sit alongside). A verified action raises the Protection Score and earns a reward the user chooses, with an AI recommendation: extra cover next month, a partner perk (often spare partner capacity, e.g. hotel upgrade, mobile data) or points. Loyalty points for no-claim months. |
 | 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. An MTR disruption works the same way. |
-| 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. |
+| 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. The user chooses cash or a partner repair with a loaner phone; random human audits and appeals are shown. |
 | 7. Partner app | Forecover embedded in "DashGo", a fictional delivery platform. |
 | 8. Traveller | Mary, a concert-goer and frequent traveller. In April she holds event cover for a concert (HK$1,000 ticket) plus device, MTR and scam cover; for her May concert trip to Tokyo she adds travel and flight delay. Press `E` to simulate the organiser cancelling (HK$250 paid automatically). |
 

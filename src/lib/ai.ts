@@ -1,8 +1,9 @@
 import { z } from "zod";
-import type { CoverId } from "./covers";
+import { COVERS, type CoverId } from "./covers";
 import type { Allocation, RiskFactor } from "./optimiser";
 import { PLANS, priceOf } from "./plans";
-import { TASKS, type TaskId } from "./prevention";
+import type { Upcoming } from "./personas";
+import type { RewardChoice } from "./rewards";
 import { CHOICE_KEYS, DEFAULT_QUESTIONS, isChoice, matchKeywords, type ChoiceKey, type Profile, type Question, type Season } from "./profile";
 
 /** Contracts shared by the client, the /api/ai route and the saved-reply fallbacks. */
@@ -24,7 +25,19 @@ export const outputs = {
   interpret: z.object({ answers: z.record(z.string(), z.string()) }),
   onboard: z.object({ message: text(400), reasons }),
   rebalance: z.object({ headline: text(90), rationale: text(300), reasons }),
-  verify: z.object({ pass: z.boolean(), confidence: clamp(0, 1), reason: text(300) }),
+  verify: z.object({
+    pass: z.boolean(),
+    confidence: clamp(0, 1),
+    reason: text(300),
+    // Which reward this user is likely to value most, and why.
+    reward: z.enum(["cover", "perk", "points"]).catch("points"),
+    rewardWhy: text(140).catch(""),
+  }),
+  prevent: z.object({
+    actions: z.array(
+      z.object({ cover: z.string(), title: text(60), detail: text(120), criteria: text(220), screenshot: z.boolean().catch(false) }),
+    ),
+  }),
   claim: z.object({
     damage: text(240),
     severity: z.enum(["none", "minor", "moderate", "severe"]),
@@ -40,7 +53,18 @@ export interface Inputs {
   interpret: { answers: Partial<Record<ChoiceKey, string>> };
   onboard: { name: string; profile: Profile; season: Season; allocation: Allocation; factors: RiskFactor[]; notes: string[] };
   rebalance: { name: string; month: string; season: Season; trigger: string; current: Allocation; suggested: Allocation; factors: RiskFactor[] };
-  verify: { taskId: TaskId; image: string };
+  verify: {
+    title: string;
+    criteria: string;
+    screenshot?: boolean;
+    image: string;
+    /** Short description of the user, for the reward recommendation. */
+    user: string;
+    perk: string;
+    /** Rule-based reward pick, used when the AI is unavailable. */
+    ruleReward: RewardChoice;
+  };
+  prevent: { name: string; upcoming: Upcoming[]; covers: CoverId[] };
   claim: { image: string; limitHKD: number };
 }
 
@@ -56,6 +80,12 @@ const hkd = (n: number) => `HK$${n.toLocaleString("en-HK")}`;
 
 const factorReasons = (factors: RiskFactor[]) =>
   Object.fromEntries(factors.map((f) => [f.cover, `${f.factor}.`])) as Record<CoverId, string>;
+
+const REWARD_WHY: Record<RewardChoice, string> = {
+  cover: "Extra cover where you're most exposed next month.",
+  perk: "A partner perk that fits what you have coming up.",
+  points: "Flexible points you can turn into cash coupons.",
+};
 
 /** Saved replies: used in demo mode, offline, or whenever the live AI is slow or returns invalid JSON. */
 export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
@@ -75,11 +105,14 @@ export const fallbacks: { [T in Task]: (input: Inputs[T]) => Output<T> } = {
     rationale: "Your risks are shifting next month, so I'd move budget to where a loss is now most likely. Same price, better-aimed cover. You decide.",
     reasons: factorReasons(factors),
   }),
-  verify: ({ taskId }) => ({
+  verify: ({ title, ruleReward }) => ({
     pass: true,
     confidence: 0.94,
-    reason: `${TASKS.find((t) => t.id === taskId)?.title ?? "Task"} verified from your photo.`,
+    reason: `${title} verified from your photo.`,
+    reward: ruleReward,
+    rewardWhy: REWARD_WHY[ruleReward],
   }),
+  prevent: ({ upcoming }) => ({ actions: upcoming.map((u) => ({ ...u.action, screenshot: !!u.action.screenshot })) }),
   claim: ({ limitHKD }) => ({
     damage: "Cracked front screen, display still working",
     severity: "moderate",
@@ -110,6 +143,12 @@ export function normalise<T extends Task>(task: T, input: Inputs[T], data: Outpu
     const offline = (saved as Output<"interpret">).answers;
     const keys = CHOICE_KEYS.filter((k) => k in offline);
     return { answers: Object.fromEntries(keys.map((k) => [k, isChoice(k, ai[k]) ? ai[k] : offline[k]])) } as Output<T>;
+  }
+
+  if (task === "prevent") {
+    const { covers } = input as Inputs["prevent"];
+    const ai = (data as Output<"prevent">).actions.filter((a) => a.cover in COVERS && covers.includes(a.cover as CoverId)).slice(0, 2);
+    return (ai.length ? { actions: ai } : saved) as Output<T>;
   }
 
   if ("reasons" in data) {

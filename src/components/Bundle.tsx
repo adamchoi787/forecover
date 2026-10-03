@@ -57,7 +57,7 @@ export function Legend({ allocation }: { allocation: Allocation }) {
   );
 }
 
-export function CoverRows({ allocation, reasons, season }: { allocation: Allocation; reasons: Record<string, string>; season: Season }) {
+export function CoverRows({ allocation, reasons, season, bonus = {} }: { allocation: Allocation; reasons: Record<string, string>; season: Season; bonus?: Allocation }) {
   return (
     <ul className="divide-y divide-line">
       {entries(allocation).map(([id, v]) => {
@@ -71,8 +71,10 @@ export function CoverRows({ allocation, reasons, season }: { allocation: Allocat
                   <span className="font-medium">{c.name}</span>
                   <Pill tone={c.kind === "parametric" ? "teal" : "neutral"}>{c.kind === "parametric" ? "Auto payout" : "Claim"}</Pill>
                 </div>
+                <p className="text-xs text-muted">{c.protects}</p>
                 <p className="text-xs text-subtle">
-                  {hkd(coverFor(id, v, season))} {c.unit}
+                  {hkd(coverFor(id, v + (bonus[id] ?? 0), season))} {c.unit}
+                  {bonus[id] ? <span className="text-good"> · incl. prevention reward</span> : null}
                 </p>
               </div>
               <span className="text-sm font-medium tabular-nums">{hkd(v)}</span>
