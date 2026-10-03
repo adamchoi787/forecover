@@ -25,7 +25,7 @@ export function Plan() {
           <p className="mt-1 text-sm text-muted">Forecover will suggest June&apos;s split before the cycle ends. Nothing changes without your tap.</p>
         </Card>
         <Card>
-          <CoverRows allocation={s.current} reasons={s.reasons} bonus={s.applied.bonus} />
+          <CoverRows allocation={s.current} reasons={s.reasons} />
         </Card>
       </div>
     );

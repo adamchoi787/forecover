@@ -74,7 +74,7 @@ function PayoutCard({ payout }: { payout: Payout }) {
 function DeviceClaim() {
   const forceSaved = useStore((s) => s.forceSaved);
   const addClaim = useStore((s) => s.addClaim);
-  const limit = useStore((s) => coverFor("device", (s.current.device ?? 0) + (s.applied.bonus.device ?? 0)));
+  const limit = useStore((s) => coverFor("device", s.current.device ?? 0));
   const [busy, setBusy] = useState(false);
 
   async function submit(image: string) {

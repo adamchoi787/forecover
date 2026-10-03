@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Gift, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { COVERS, type CoverId } from "@/lib/covers";
@@ -25,7 +25,7 @@ const ECONOMICS = [
   { label: "Expected claims", hkd: 44, note: "55% loss ratio before prevention", color: "#534f85" },
   { label: "Partner commission", hkd: 12, note: "15% of premium", color: "#ff5a36" },
   { label: "Insurer margin & platform fee", hkd: 15, note: "shared under partnership", color: "#00bac7" },
-  { label: "Prevention rewards", hkd: 5, note: "price discounts or extra cover", color: "#e3d900" },
+  { label: "Prevention rewards", hkd: 5, note: "cash coupons & vouchers, merchant co-funded", color: "#e3d900" },
   { label: "AI, cloud & operations", hkd: 4, note: "mostly automated", color: "#a29fb9" },
 ];
 
@@ -166,7 +166,7 @@ function PreventionTest() {
   const passes = reward < saving;
 
   const fields = [
-    { label: "Reward per user (HK$)", value: reward, set: setReward, step: 0.5 },
+    { label: "Reward cost per user (HK$)", value: reward, set: setReward, step: 0.5 },
     { label: "Monthly claim rate before (%)", value: before, set: setBefore, step: 0.1 },
     { label: "Monthly claim rate after (%)", value: after, set: setAfter, step: 0.1 },
     { label: "Average claim (HK$)", value: avgClaim, set: setAvgClaim, step: 50 },
@@ -248,6 +248,7 @@ const EVENT_ICONS: Record<LogEvent["kind"], typeof UserRound> = {
   prevention: ShieldCheck,
   payout: CloudLightning,
   claim: Smartphone,
+  reward: Gift,
 };
 
 function SessionFeed() {

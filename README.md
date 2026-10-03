@@ -1,6 +1,6 @@
 # Forecover
 
-**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Set a monthly budget, let AI aim it where the risk is right now, and pay less when you prevent losses.
+**Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Set a monthly budget, let AI aim it where the risk is right now, and earn rewards when you prevent losses.
 
 Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing insurance for an AI-native world*.
 
@@ -11,7 +11,7 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 | 1. Questionnaire | A short multiple-choice questionnaire written by the AI for the channel the user came from. Any question also takes a typed answer, which the AI maps to the closest option. The optimiser proposes a bundle; the AI explains each cover in one line. |
 | 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
 | 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
-| 4. Prevention | Phone-case photo verified by AI vision raises the Protection Score and lowers next month's price (or adds cover). |
+| 4. Prevention | Phone-case photo verified by AI vision earns Forecover Points, redeemable for cash coupons and partner vouchers (e.g. a free screen protector). |
 | 5. Signal 8 | HKO Signal 8 / Black Rainstorm during working hours triggers an automatic payout. No claim form. |
 | 6. Device claim | Photo of the damage, AI assessment and estimate. AI can approve or refer to a human, never decline. |
 | 7. Partner app | Forecover embedded in "DashGo", a fictional delivery platform. |
@@ -24,7 +24,7 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 - **The optimiser sets numbers, the AI explains them.** `src/lib/optimiser.ts` splits the budget in proportion to risk weight (HK$5 steps, HK$10 minimum). It is deterministic and unit-tested. The AI never sets prices or amounts.
 - **AI (Kimi, OpenAI-compatible API)** handles the questionnaire, free-text interpretation, rebalance rationale, prevention photo checks and claim assessment through one server route, `src/app/api/ai/route.ts`. Every reply is validated with zod. A saved reply is used if the AI is slow, fails or is forced off.
 - **Trigger engine.** `src/app/api/weather/route.ts` proxies the HKO open-data warning summary (`warnsum`). The client polls it every minute. Simulated warnings use HKO's exact JSON format and the same parser (`src/lib/hko.ts`).
-- **Protection Score.** Only verified actions count. The discount is capped at 20% and the price never rises above budget (`src/lib/prevention.ts`).
+- **Points and rewards.** Only verified actions earn points, capped at 25 a month so reward cost stays below the claims avoided. Points redeem for cash coupons (credited to the wallet) and merchant co-funded vouchers (`src/lib/rewards.ts`).
 - **State.** Demo state lives in the browser (zustand + localStorage) and can be reset at any time.
 
 ## Run locally

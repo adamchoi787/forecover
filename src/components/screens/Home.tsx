@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight, CalendarCheck, CloudLightning, CloudSun, FileText, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ArrowRight, CalendarCheck, CloudLightning, CloudSun, FileText, Gift, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, hktTime } from "@/lib/format";
 import { useRebalance, useWeather } from "@/lib/hooks";
-import { rewardOf } from "@/lib/prevention";
-import { contextOf, doneThisCycle, nextContextOf, personaOf, priceOf, scoreOfState, useStore } from "@/lib/store";
+import { earnedIn, MONTHLY_POINTS_CAP } from "@/lib/rewards";
+import { contextOf, nextContextOf, personaOf, pointsOf, scoreOfState, useStore } from "@/lib/store";
 import { CoverRows, Donut, Legend } from "../Bundle";
 import { Button, Card, Pill, SourceBadge } from "../ui";
 
@@ -22,10 +22,9 @@ export function Home() {
           <div>
             <p className="text-xs text-lilac">{ctx.month} cover · {ctx.season === "typhoon" ? "Typhoon season" : "Dry season"}</p>
             <p className="mt-1 text-2xl font-bold">
-              {hkd(priceOf(s))}
+              {hkd(s.budget)}
               <span className="text-sm font-normal text-lilac"> /month</span>
             </p>
-            {s.applied.discount > 0 && <p className="text-xs text-sun">{hkd(s.applied.discount)} off from prevention rewards</p>}
           </div>
           <Pill tone="teal" className="bg-white/10 text-teal">
             <ShieldCheck className="size-3" /> Active
@@ -48,7 +47,7 @@ export function Home() {
 
       <Card>
         <h3 className="mb-3 text-xs font-medium tracking-wider text-subtle uppercase">What you&apos;re covered for</h3>
-        <CoverRows allocation={s.current} reasons={s.reasons} bonus={s.applied.bonus} />
+        <CoverRows allocation={s.current} reasons={s.reasons} />
       </Card>
 
       {summary && <CoverSummary onClose={() => setSummary(false)} />}
@@ -140,8 +139,8 @@ function RebalanceCard() {
 function ScoreCard() {
   const s = useStore();
   const score = scoreOfState(s);
-  const reward = rewardOf(s.budget, doneThisCycle(s));
-  const next = nextContextOf(s);
+  const points = pointsOf(s);
+  const thisMonth = earnedIn(s.verified, s.cycle);
 
   return (
     <Card>
@@ -166,35 +165,19 @@ function ScoreCard() {
         <div className="flex-1">
           <p className="font-medium">Protection Score</p>
           <p className="text-xs text-subtle">
-            {reward > 0
-              ? s.rewardMode === "price"
-                ? `${next ? next.month : "Next month"}: ${hkd(s.budget - reward)} (−${hkd(reward)})`
-                : `${next ? next.month : "Next month"}: +${hkd(reward)} of extra cover`
-              : "Complete prevention tasks to pay less."}
+            <span className="font-medium text-navy">{points} points</span> to spend · {thisMonth}/{MONTHLY_POINTS_CAP} earned this month
           </p>
         </div>
-        <Button variant="secondary" className="px-3 text-xs" onClick={() => s.setScreen("prevent")}>
-          Tasks
-        </Button>
       </div>
-      <div className="mt-3 grid grid-cols-2 rounded-full bg-mist p-1 text-xs">
-        {(["price", "cover"] as const).map((m) => (
-          <button
-            key={m}
-            onClick={() => s.setRewardMode(m)}
-            className={cx("rounded-full py-1.5 transition", s.rewardMode === m ? "bg-white font-medium shadow-sm" : "text-subtle")}
-          >
-            {m === "price" ? "Lower my price" : "Add more cover"}
-          </button>
-        ))}
-      </div>
+      <Button variant="secondary" className="mt-3 w-full text-xs" onClick={() => s.setScreen("prevent")}>
+        <Gift className="size-4 text-teal-dark" /> Earn & redeem rewards
+      </Button>
     </Card>
   );
 }
 
 function CoverSummary({ onClose }: { onClose: () => void }) {
   const current = useStore((s) => s.current);
-  const bonus = useStore((s) => s.applied.bonus);
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end bg-navy/40" onClick={onClose}>
@@ -209,7 +192,7 @@ function CoverSummary({ onClose }: { onClose: () => void }) {
           {(Object.entries(current) as [CoverId, number][]).map(([id, v]) => (
             <li key={id}>
               <p className="font-medium">
-                {COVERS[id].name}: {hkd(coverFor(id, v + (bonus[id] ?? 0)))} {COVERS[id].unit}
+                {COVERS[id].name}: {hkd(coverFor(id, v))} {COVERS[id].unit}
               </p>
               <p className="text-muted">{COVERS[id].trigger}</p>
             </li>
@@ -220,6 +203,7 @@ function CoverSummary({ onClose }: { onClose: () => void }) {
           <p>• Changes start next cycle, never during an event.</p>
           <p>• Weather cover can&apos;t be added once Signal 1 or above is in force.</p>
           <p>• AI never declines a claim. A person reviews anything not approved.</p>
+          <p>• Verified prevention earns points for cash coupons and partner vouchers.</p>
           <p>• Underwritten by a licensed insurer partner. Cancel any time.</p>
         </div>
       </div>

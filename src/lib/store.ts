@@ -5,12 +5,12 @@ import { coverFor } from "./covers";
 import { withinHours, type Trigger, type TriggerKind } from "./hko";
 import { suggest, type Allocation } from "./optimiser";
 import { PERSONAS, type PersonaId } from "./personas";
-import { bonusOf, rewardOf, scoreOf, type TaskId } from "./prevention";
+import { scoreOf, type TaskId } from "./prevention";
+import { rewardById, totalEarned, voucherCode, type RewardId } from "./rewards";
 import type { Context, Plans, Profile } from "./profile";
 
 export type Screen = "onboarding" | "home" | "plan" | "prevent" | "claims";
 export type Frame = "standalone" | "embed";
-export type RewardMode = "price" | "cover";
 
 export interface Rebalance {
   headline: string;
@@ -46,21 +46,21 @@ export interface Claim extends Output<"claim"> {
 export interface LogEvent {
   at: string;
   persona: PersonaId;
-  kind: "plan" | "prevention" | "payout" | "claim" | "onboard";
+  kind: "plan" | "prevention" | "payout" | "claim" | "onboard" | "reward";
   text: string;
 }
 
-/** What last cycle's prevention rewards bought for this cycle. */
-interface Applied {
-  mode: RewardMode;
-  discount: number;
-  bonus: Allocation;
+export interface Redemption {
+  id: string;
+  rewardId: RewardId;
+  code: string;
+  at: string;
 }
 
 interface Toast {
   title: string;
   body: string;
-  tone: "payout" | "info";
+  tone: "payout" | "reward" | "info";
 }
 
 interface PersonaState {
@@ -75,8 +75,7 @@ interface PersonaState {
   next: { budget: number; allocation: Allocation } | null;
   rebalance: Rebalance | null;
   verified: Verified[];
-  rewardMode: RewardMode;
-  applied: Applied;
+  redemptions: Redemption[];
   wallet: number;
   payouts: Payout[];
   claims: Claim[];
@@ -103,7 +102,7 @@ interface State extends PersonaState {
   confirmNext: (budget: number, allocation: Allocation) => void;
   keepCurrent: () => void;
   advanceCycle: () => void;
-  setRewardMode: (m: RewardMode) => void;
+  redeem: (id: RewardId) => void;
   verifyTask: (taskId: TaskId, reason: string, source: Verified["source"]) => void;
   pay: (trigger: Trigger, source: Payout["source"]) => void;
   addClaim: (result: Output<"claim">, source: Source, limit: number) => void;
@@ -130,8 +129,7 @@ const freshPersona = (id: PersonaId): PersonaState => ({
   next: null,
   rebalance: null,
   verified: [],
-  rewardMode: "price",
-  applied: { mode: "price", discount: 0, bonus: {} },
+  redemptions: [],
   wallet: PERSONAS[id].walletHKD,
   payouts: [],
   claims: [],
@@ -210,7 +208,6 @@ export const useStore = create<State>()(
           const s = get();
           if (s.cycle === 1) return;
           const persona = PERSONAS[s.personaId];
-          const done = s.verified.filter((v) => v.cycle === 0).map((v) => v.taskId);
           const suggested = suggest(s.profile, nextContextOf(s)!, s.budget);
           const next = s.next ?? { budget: s.budget, allocation: suggested.allocation };
           set({
@@ -221,15 +218,25 @@ export const useStore = create<State>()(
               s.rebalance?.reasons ??
               fallbacks.rebalance({ name: persona.name, month: "", trigger: "", current: s.current, suggested: next.allocation, factors: suggested.factors }).reasons,
             next: null,
-            applied: {
-              mode: s.rewardMode,
-              discount: s.rewardMode === "price" ? rewardOf(s.budget, done) : 0,
-              bonus: s.rewardMode === "cover" ? bonusOf(s.budget, done) : {},
-            },
           });
         },
 
-        setRewardMode: (rewardMode) => set({ rewardMode }),
+        redeem: (id) => {
+          const s = get();
+          const reward = rewardById(id);
+          if (pointsOf(s) < reward.points) return;
+          const cash = reward.kind === "cash" ? reward.valueHKD : 0;
+          set({
+            redemptions: [{ id: crypto.randomUUID(), rewardId: id, code: voucherCode(), at: now() }, ...s.redemptions],
+            wallet: s.wallet + cash,
+            toast: {
+              title: cash ? `HK$${cash} added to your wallet` : `${reward.title} is ready`,
+              body: cash ? "Cash coupon redeemed with your Forecover Points." : `Show the code at ${reward.partner}. Saved under My rewards.`,
+              tone: "reward",
+            },
+          });
+          log("reward", `Redeemed ${reward.title} (${reward.points} pts)`);
+        },
 
         verifyTask: (taskId, reason, source) => {
           set((s) => ({
@@ -246,7 +253,7 @@ export const useStore = create<State>()(
           set({ seenTriggers: [...s.seenTriggers, id] });
 
           const persona = PERSONAS[s.personaId];
-          const premium = (s.current.weatherIncome ?? 0) + (s.applied.bonus.weatherIncome ?? 0);
+          const premium = s.current.weatherIncome ?? 0;
           if (premium <= 0) return;
           if (!withinHours(trigger.issueTime, persona.workingHours)) {
             set({ toast: { title: `${trigger.label} issued`, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
@@ -286,7 +293,7 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 2,
+      version: 3,
       // Older saved demos used different persona ids; start fresh rather than migrate.
       migrate: () => ({}) as State,
       storage: safeStorage,
@@ -319,4 +326,10 @@ export const scoreOfState = (s: State) => scoreOf(personaOf(s).baseScore, s.veri
 
 export const doneThisCycle = (s: State) => s.verified.filter((v) => v.cycle === s.cycle).map((v) => v.taskId);
 
-export const priceOf = (s: State) => s.budget - s.applied.discount;
+/** Points balance: starting points plus capped monthly earnings, minus redemptions. */
+export const pointsOf = (s: {
+  personaId: PersonaId;
+  verified: Pick<Verified, "taskId" | "cycle">[];
+  redemptions: Pick<Redemption, "rewardId">[];
+}) =>
+  PERSONAS[s.personaId].startPoints + totalEarned(s.verified) - s.redemptions.reduce((sum, r) => sum + rewardById(r.rewardId).points, 0);

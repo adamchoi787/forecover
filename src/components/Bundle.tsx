@@ -56,12 +56,11 @@ export function Legend({ allocation }: { allocation: Allocation }) {
   );
 }
 
-export function CoverRows({ allocation, reasons, bonus = {} }: { allocation: Allocation; reasons: Record<string, string>; bonus?: Allocation }) {
+export function CoverRows({ allocation, reasons }: { allocation: Allocation; reasons: Record<string, string> }) {
   return (
     <ul className="divide-y divide-line">
       {entries(allocation).map(([id, v]) => {
         const c = COVERS[id];
-        const extra = bonus[id] ?? 0;
         return (
           <li key={id} className="py-3 first:pt-0 last:pb-0">
             <div className="flex items-start gap-3">
@@ -72,8 +71,7 @@ export function CoverRows({ allocation, reasons, bonus = {} }: { allocation: All
                   <Pill tone={c.kind === "parametric" ? "teal" : "neutral"}>{c.kind === "parametric" ? "Auto payout" : "Claim"}</Pill>
                 </div>
                 <p className="text-xs text-subtle">
-                  {hkd(coverFor(id, v + extra))} {c.unit}
-                  {extra > 0 && <span className="text-good"> · incl. {hkd(coverFor(id, extra))} from prevention</span>}
+                  {hkd(coverFor(id, v))} {c.unit}
                 </p>
               </div>
               <span className="text-sm font-medium tabular-nums">{hkd(v)}</span>

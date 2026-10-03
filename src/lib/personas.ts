@@ -17,6 +17,8 @@ export interface Persona {
   nextTrigger: string;
   walletHKD: number;
   baseScore: number;
+  /** Forecover Points already earned before the demo starts. */
+  startPoints: number;
 }
 
 export const PERSONAS: Record<PersonaId, Persona> = {
@@ -33,6 +35,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
     nextTrigger: "Typhoon season starts in May",
     walletHKD: 126.5,
     baseScore: 62,
+    startPoints: 12,
   },
   mary: {
     id: "mary",
@@ -47,5 +50,6 @@ export const PERSONAS: Record<PersonaId, Persona> = {
     nextTrigger: "Tokyo trip booked for 12–18 May",
     walletHKD: 842,
     baseScore: 71,
+    startPoints: 26,
   },
 };
