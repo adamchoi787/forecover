@@ -66,7 +66,7 @@ function Intro() {
       <Logo className="text-3xl" />
       <p className="mt-3 text-xl font-medium">Protection that sees what&apos;s coming.</p>
       <p className="mt-3 text-sm leading-relaxed text-lilac">
-        Set a monthly budget. AI aims it where your risk is right now, pays out automatically when HKO raises Signal 8, and makes next month cheaper when you prevent a loss.
+        Set a monthly budget. AI aims it where your risk is right now, pays out automatically when a covered event happens, and makes next month cheaper when you prevent a loss.
       </p>
       <ol className="mt-6 space-y-2 text-sm">
         {["Budget-based bundle", "Parametric payouts", "Verified prevention", "Protection Score"].map((step, i) => (
@@ -76,7 +76,7 @@ function Intro() {
           </li>
         ))}
       </ol>
-      <p className="mt-8 text-xs text-subtle">HKAI Hackathon · bolttech track · Prototype</p>
+      <p className="mt-8 text-xs text-subtle">HKAI Summit · bolttech track · Team Fable6.7</p>
     </div>
   );
 }

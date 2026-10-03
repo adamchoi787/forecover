@@ -2,7 +2,7 @@
 
 **Protection that sees what's coming.** An AI-native protection subscription for people in Hong Kong whose risks change through the year. Set a monthly budget, let AI aim it where the risk is right now, and pay less when you prevent losses.
 
-Built for the HKAI Hackathon, bolttech track: *Reinventing insurance for an AI-native world*.
+Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing insurance for an AI-native world*.
 
 ## What the MVP shows
 
