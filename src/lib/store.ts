@@ -259,26 +259,25 @@ export const useStore = create<State>()(
           set({ seenTriggers: [...s.seenTriggers, id] });
 
           const persona = PERSONAS[s.personaId];
-          const { cover, issuer } = TRIGGERS[trigger.kind];
+          const { cover, issuer, share, inHours, because } = TRIGGERS[trigger.kind];
           const premium = s.current[cover] ?? 0;
           if (premium <= 0) {
             set({ toast: { title: trigger.label, body: `No ${lowerFirst(COVERS[cover].name)} cover on your plan this month.`, tone: "info" } });
             return;
           }
-          if (!withinHours(trigger.issueTime, persona.workingHours)) {
+          if (inHours && !withinHours(trigger.issueTime, persona.workingHours)) {
             set({ toast: { title: trigger.label, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
             return;
           }
 
-          const amount = coverFor(cover, premium, contextOf(s).season);
-          const when = trigger.kind === "mtr" ? "on your line during your commute" : "in force during your working hours";
+          const amount = Math.round(coverFor(cover, premium, contextOf(s).season) * share);
           // Simulated signals may be stamped earlier in the day; keep their timeline realistic.
           const paidAt = source === "simulated" ? new Date(Date.parse(trigger.issueTime) + 2000).toISOString() : now();
           const payout: Payout = { id, issuer, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source };
           set({
             payouts: [payout, ...s.payouts],
             wallet: s.wallet + amount,
-            toast: { title: `HK$${amount} paid to your wallet`, body: `${trigger.label} ${when}. No claim form needed.`, tone: "payout" },
+            toast: { title: `HK$${amount} paid to your wallet`, body: `${trigger.label}. ${because[0].toUpperCase()}${because.slice(1)}. No claim form needed.`, tone: "payout" },
           });
           log("payout", `Automatic payout HK$${amount} (${trigger.label})`);
         },
@@ -327,7 +326,7 @@ function simulatedIssueTime(id: PersonaId) {
 export const personaOf = (s: State) => PERSONAS[s.personaId];
 
 /** The user's own plans, upgraded to "trip booked" when the persona's story books one next month. */
-const withPlans = (ctx: Context, own: Plans): Context => ({ ...ctx, plans: own !== "none" && ctx.plans === "tripBooked" ? "tripBooked" : own });
+const withPlans = (ctx: Context, own: Plans): Context => ({ ...ctx, plans: own === "travelOften" && ctx.plans === "tripBooked" ? "tripBooked" : own });
 
 export const contextOf = (s: State): Context => withPlans(s.cycle === 0 ? personaOf(s).current : personaOf(s).next, s.profile.plans);
 

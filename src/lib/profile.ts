@@ -3,7 +3,7 @@ import type { PlanId } from "./plans";
 export type Job = "rider" | "office" | "student" | "freelancer";
 export type Commute = "scooter" | "transit" | "bicycle" | "car";
 export type Devices = "workPhone" | "phoneLaptop" | "phone";
-export type Plans = "none" | "travelOften" | "tripBooked";
+export type Plans = "none" | "travelOften" | "tripBooked" | "eventBooked";
 export type Home = "alone" | "family" | "helper";
 export type Season = "dry" | "typhoon";
 
@@ -61,6 +61,7 @@ export const CHOICES: Record<ChoiceKey, Option[]> = {
     { value: "none", label: "Nothing planned" },
     { value: "travelOften", label: "I travel often" },
     { value: "tripBooked", label: "Trip booked" },
+    { value: "eventBooked", label: "Concert or event booked" },
   ],
   home: [
     { value: "alone", label: "Just me" },
@@ -98,6 +99,7 @@ const KEYWORDS: Record<ChoiceKey, [RegExp, string][]> = {
     [/work|job|deliver|order/i, "workPhone"],
   ],
   plans: [
+    [/concert|gig|festival|show|match|event|musical/i, "eventBooked"],
     [/book|flight|ticket|next (week|month)/i, "tripBooked"],
     [/travel|abroad|trip|holiday/i, "travelOften"],
   ],

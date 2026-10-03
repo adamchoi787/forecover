@@ -61,6 +61,13 @@ describe("new covers", () => {
     expect(suggest({ ...base, commute: "bicycle", plans: "none" }, { ...ctx, plans: "none" }).allocation.bicycle).toBeGreaterThan(0);
   });
 
+  it("offers event cover when a concert is booked, without travel cover", () => {
+    const fan = { ...base, plans: "eventBooked" as const };
+    const { allocation } = suggest(fan, { ...ctx, plans: "eventBooked" }, "essential");
+    expect(allocation.event).toBeGreaterThan(0);
+    expect(allocation.travel).toBeUndefined();
+  });
+
   it("offers scam cover when nothing else outranks it", () => {
     const student = { ...base, job: "student" as const, devices: "phone" as const, plans: "none" as const, commute: "car" as const };
     expect(suggest(student, { ...ctx, plans: "none" }, "essential").allocation.scam).toBeGreaterThan(0);

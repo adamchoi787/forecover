@@ -9,7 +9,8 @@ export type CoverId =
   | "bicycle"
   | "helper"
   | "mtrDisruption"
-  | "scam";
+  | "scam"
+  | "event";
 
 export type CoverKind = "parametric" | "indemnity";
 
@@ -154,6 +155,23 @@ export const COVERS: Record<CoverId, Cover> = {
     unit: "fraud loss cover",
     trigger: "Unauthorised e-wallet or card transactions and reported online scams, with a police report.",
     pricing: { typicalHKD: 10, frequency: 0.0003, avgClaimShare: 1, note: "≈1 in 300 users a year; losses usually hit the limit" },
+  },
+  event: {
+    id: "event",
+    short: "Event",
+    name: "Concert & event tickets",
+    kind: "parametric",
+    color: "#EC6A9C",
+    leverage: 50,
+    unit: "ticket cover",
+    trigger:
+      "If the organiser cancels or postpones, pays 25% of the ticket cover automatically for fees and travel they won't refund. If you can't go (hospital, Signal 8 or Black Rain at showtime, transport suspended), pays the full ticket value. Buy at least 14 days ahead; the cost is spread over the months before the show.",
+    pricing: {
+      typicalHKD: 20,
+      frequency: 0.018,
+      avgClaimShare: 0.66,
+      note: "≈5.5% of insured events claim, spread over ~3 months; cancellations pay 25%, can't-attend pays 100%",
+    },
   },
 };
 

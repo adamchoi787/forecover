@@ -45,6 +45,7 @@ Prices are fixed per plan (never set per person). The AI recommends a plan from 
 | Domestic helper | Claim | Statutory employees' compensation plus helper medical |
 | MTR disruption | Automatic | 30 min+ disruption on your line at commute time (simulated feed) |
 | Scam & e-wallet fraud | Claim | Unauthorised transactions and reported scams |
+| Concert & event tickets | Automatic | Organiser cancels or postpones: 25% of ticket cover for non-refundable fees and travel. Can't attend (hospital, Signal 8 at showtime, transport suspended): full ticket value. Bought 14+ days ahead, cost spread over the months before the show |
 
 Each cover is priced so expected claims (claims per month × average paid) are 50–60% of premium at a typical premium. Covers whose claim cost doesn't shrink with the limit (device, travel, bicycle, helper) have a minimum premium. `src/lib/covers.test.ts` enforces 40–70% at the typical premium and at most 70% at the minimum.
 
@@ -77,7 +78,7 @@ On a laptop the app shows in a phone frame with presenter controls beside it. On
 | Key | Action |
 | --- | --- |
 | `1`–`8` | Jump to a scene |
-| `S` / `B` / `M` | Simulate Signal 8 / Black Rainstorm / MTR disruption |
+| `S` / `B` / `M` / `E` | Simulate Signal 8 / Black Rainstorm / MTR disruption / event cancellation |
 | `C` | Clear simulations (back to the live HKO feed) |
 | `R` | Reset the current persona |
 | `H` | Hide the controls (for clean recording) |

@@ -11,7 +11,8 @@ export type TaskId =
   | "bikeLock"
   | "windowSafety"
   | "scamCheck"
-  | "paymentAlerts";
+  | "paymentAlerts"
+  | "eventTicket";
 
 export interface PreventionTask {
   id: TaskId;
@@ -120,6 +121,17 @@ export const TASKS: PreventionTask[] = [
     detail: "Confirm e-wallet transaction alerts are switched on.",
     verify: "diagnostic",
     reading: "Instant transaction alerts are on for your e-wallet.",
+    points: 3,
+  },
+  {
+    id: "eventTicket",
+    cover: "event",
+    title: "Add your e-ticket",
+    detail: "Screenshot your ticket; AI reads the event and date.",
+    verify: "photo",
+    screenshot: true,
+    criteria:
+      "A screenshot or photo of a concert, show, match or event e-ticket or booking confirmation with an event name and date. In the reason, state the event name and date you can read.",
     points: 3,
   },
 ];

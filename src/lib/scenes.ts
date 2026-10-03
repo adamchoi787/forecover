@@ -61,6 +61,7 @@ export const SHORTCUTS: Record<string, () => void> = {
   s: () => store().simulate("signal8"),
   b: () => store().simulate("blackRain"),
   m: () => store().simulate("mtr"),
+  e: () => store().simulate("eventCancelled"),
   c: () => store().simulate(null),
   r: () => store().reset(),
   h: () => store().togglePanel(),

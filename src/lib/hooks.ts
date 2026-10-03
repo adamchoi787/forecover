@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { askAI } from "./client";
 import { simulatedWarnsum, toStatus, type WeatherKind, type WeatherStatus } from "./hko";
-import { simulatedMtr } from "./triggers";
+import { simulatedTrigger } from "./triggers";
 import { suggest } from "./optimiser";
 import { nextContextOf, personaOf, useStore } from "./store";
 
@@ -15,19 +15,20 @@ export const useWeather = create<{ status: WeatherStatus | null; error: boolean 
 /**
  * Trigger engine: polls the live HKO warning summary every minute (or uses the
  * simulated payload in HKO's exact format) and pays out on a matching trigger.
- * MTR disruptions are simulated until a service-status feed is available.
+ * MTR disruptions and event cancellations are simulated until partner feeds are available.
  */
 export function useTriggerEngine() {
   const simulated = useStore((s) => s.simulated);
   const pay = useStore((s) => s.pay);
-  const weatherSim = simulated && simulated.kind !== "mtr" ? simulated : null;
+  const weatherSim = simulated && (simulated.kind === "signal8" || simulated.kind === "blackRain") ? simulated : null;
   const weatherKind = weatherSim?.kind as WeatherKind | undefined;
   const weatherTime = weatherSim?.issueTime;
 
-  // Simulated MTR disruption: the weather feed keeps running live alongside it.
+  // Simulated MTR or event trigger: the weather feed keeps running live alongside it.
   useEffect(() => {
-    if (simulated?.kind !== "mtr") return;
-    const t = setTimeout(() => pay(simulatedMtr(simulated.issueTime), "simulated"), 1200);
+    const kind = simulated?.kind;
+    if (!simulated || (kind !== "mtr" && kind !== "eventCancelled")) return;
+    const t = setTimeout(() => pay(simulatedTrigger(kind, simulated.issueTime), "simulated"), 1200);
     return () => clearTimeout(t);
   }, [simulated, pay]);
 

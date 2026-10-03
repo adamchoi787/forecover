@@ -44,12 +44,16 @@ export function riskFactors(profile: Profile, ctx: Context): RiskFactor[] {
   });
 
   const plans = ctx.plans;
-  if (plans !== "none") {
+  if (plans === "travelOften" || plans === "tripBooked") {
     const booked = plans === "tripBooked";
     factors.push(
       { cover: "travel", weight: booked ? 5 : 2, factor: booked ? "Trip booked for next month" : "You travel often" },
       { cover: "flightDelay", weight: booked ? 3 : 2, factor: booked ? "A flight to catch next month" : "Frequent flights" },
     );
+  }
+
+  if (plans === "eventBooked") {
+    factors.push({ cover: "event", weight: 4, factor: "A concert or event you've already paid for is coming up" });
   }
 
   if (profile.home === "helper") {
