@@ -1,20 +1,26 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { fallbacks, type Output, type Source } from "./ai";
+import { addDays, cycleStart } from "./calendar";
+import type { PreCheck } from "./claims";
+import { contextFor, describeChange, type Context } from "./context";
 import { COVERS, coverFor, type CoverId } from "./covers";
-import { withinHours } from "./hko";
-import { TRIGGERS, type Trigger, type TriggerKind } from "./triggers";
+import { hktDay, withinHours } from "./hko";
 import { suggest, type Allocation } from "./optimiser";
 import { PERSONAS, type PersonaId } from "./personas";
 import { PLANS, priceOf, type PlanId } from "./plans";
 import { scoreOf, type PreventionTask } from "./prevention";
+import { workingHours, type Profile } from "./profile";
 import { bonusFrom, LOYALTY, rewardById, totalEarned, voucherCode, type RewardChoice, type RewardId } from "./rewards";
-import type { Context, Plans, Profile } from "./profile";
+import { MONTHLY_PAYOUT_CAP, TRIGGERS, type Trigger, type TriggerKind } from "./triggers";
+import type { UserPlan } from "./userPlans";
 
 export type Screen = "onboarding" | "home" | "plan" | "prevent" | "claims";
 export type Frame = "standalone" | "embed";
+export type IdOutcome = "pass" | "blurry" | "expired" | "mismatch";
 
 export interface Rebalance {
+  cycle: number;
   headline: string;
   rationale: string;
   reasons: Record<string, string>;
@@ -39,31 +45,44 @@ export interface Verified {
 
 export interface Payout {
   id: string;
+  cover: CoverId;
+  /** Hong Kong calendar day of the trigger, for the once-per-day rule. */
+  day: string;
+  cycle: number;
   issuer: string;
   label: string;
   amount: number;
   issueTime: string;
   paidAt: string;
   source: "live" | "simulated";
+  /** Later triggers on the same day that didn't pay again (e.g. signal changed direction). */
+  notes: string[];
   /** The user swapped the cash for a partner alternative (e.g. a future-event credit). */
   swapped?: { title: string; valueHKD: number };
 }
 
 export interface Claim extends Output<"claim"> {
   id: string;
+  cover: CoverId;
+  cycle: number;
   at: string;
+  incidentDate: string;
+  description: string;
+  amountHKD: number;
   payout: number;
-  source: Source;
-  /** For approved claims: cash, or a partner repair with a loaner phone. Chosen by the user. */
-  settlement?: "cash" | "repair";
-  /** Sent for human review: by random audit, risk rules or the user's appeal. */
-  review?: "random audit" | "appeal";
+  source: Source | "rules";
+  /** Why the rules capped or referred it, shown to the user. */
+  note?: string;
+  /** For approved claims: cash, or a partner alternative where offered. Chosen by the user. */
+  settlement?: "cash" | "partner";
+  /** Sent for human review: by random audit, the rules or the user's appeal. */
+  review?: "random audit" | "rules" | "appeal";
 }
 
 export interface LogEvent {
   at: string;
   persona: PersonaId;
-  kind: "plan" | "prevention" | "payout" | "claim" | "onboard" | "reward";
+  kind: "plan" | "prevention" | "payout" | "claim" | "onboard" | "reward" | "demand";
   text: string;
 }
 
@@ -82,6 +101,14 @@ export interface LoyaltyAward {
   at: string;
 }
 
+/** A need the user described in their own words; unmatched ones show partners the demand. */
+export interface NeedRequest {
+  text: string;
+  cover: CoverId | null;
+  summary: string;
+  at: string;
+}
+
 interface Toast {
   title: string;
   body: string;
@@ -92,9 +119,12 @@ interface PersonaState {
   personaId: PersonaId;
   onboarded: boolean;
   profile: Profile;
-  cycle: 0 | 1;
+  plans: UserPlan[];
+  cycle: number;
   plan: PlanId;
   current: Allocation;
+  /** When each cover started, for waiting periods and claim checks. */
+  coverStart: Partial<Record<CoverId, string>>;
   reasons: Record<string, string>;
   aiMessage: string;
   next: { plan: PlanId; allocation: Allocation } | null;
@@ -104,8 +134,8 @@ interface PersonaState {
   loyalty: LoyaltyAward[];
   /** Extra cover in force this cycle, earned as prevention rewards last cycle. */
   bonus: Allocation;
-  /** AI-written prevention actions for the user's upcoming plans. */
-  generated: { actions: PreventionTask[]; source: Source } | null;
+  /** Prevention actions written for this cycle: AI-generated or proposed by the user. */
+  generated: { cycle: number; actions: PreventionTask[]; source: Source } | null;
   wallet: number;
   payouts: Payout[];
   claims: Claim[];
@@ -117,48 +147,64 @@ interface State extends PersonaState {
   frame: Frame;
   forceSaved: boolean;
   panelHidden: boolean;
-  simulated: { kind: TriggerKind; issueTime: string } | null;
+  simulated: { kind: TriggerKind | "signal1"; issueTime: string } | null;
   lastSource: Source | null;
   events: LogEvent[];
+  requests: NeedRequest[];
+  idOutcome: IdOutcome;
   toast: Toast | null;
   mobilePanel: boolean;
   /** Bumped on reset or persona switch so screens remount with fresh local state. */
   epoch: number;
 
   selectPersona: (id: PersonaId) => void;
-  finishOnboarding: (r: { profile: Profile; allocation: Allocation; reasons: Record<string, string>; message: string; source: Source }) => void;
+  finishOnboarding: (r: { profile: Profile; plans: UserPlan[]; allocation: Allocation; reasons: Record<string, string>; message: string; source: Source }) => void;
   presetOnboard: () => void;
   setRebalance: (r: Rebalance) => void;
   confirmNext: (plan: PlanId, allocation: Allocation) => void;
   keepCurrent: () => void;
   advanceCycle: () => void;
+  addPlan: (p: UserPlan) => void;
+  updatePlan: (id: string, patch: Partial<UserPlan>) => void;
+  cancelPlan: (id: string) => void;
   redeem: (id: RewardId) => void;
   verifyTask: (task: PreventionTask, result: { reason: string; source: Verified["source"]; recommended: RewardChoice; rewardWhy: string }) => void;
   chooseReward: (taskId: string, choice: RewardChoice) => void;
   setGenerated: (g: State["generated"]) => void;
-  settleClaim: (id: string, settlement: "cash" | "repair") => void;
+  addActions: (actions: PreventionTask[], source: Source) => void;
+  pay: (trigger: Trigger, source: Payout["source"]) => void;
+  addClaim: (c: { cover: CoverId; description: string; amountHKD: number; incidentDate: string; limit: number; check: PreCheck }, result: Output<"claim"> | null, source: Source) => void;
+  settleClaim: (id: string, settlement: "cash" | "partner") => void;
   appealClaim: (id: string) => void;
   swapPayout: (id: string) => void;
-  pay: (trigger: Trigger, source: Payout["source"]) => void;
-  addClaim: (result: Output<"claim">, source: Source, limit: number) => void;
+  recordNeed: (r: Omit<NeedRequest, "at">) => void;
+  setIdOutcome: (o: IdOutcome) => void;
   setScreen: (s: Screen) => void;
   setFrame: (f: Frame) => void;
   setForceSaved: (v: boolean) => void;
   togglePanel: () => void;
   setMobilePanel: (open: boolean) => void;
-  simulate: (kind: TriggerKind | null) => void;
+  simulate: (kind: TriggerKind | "signal1" | null) => void;
   noteSource: (s: Source) => void;
   dismissToast: () => void;
   reset: () => void;
 }
 
+/** Start date used for covers held before the demo begins (existing members). */
+const MEMBER_SINCE = "2027-01-01";
+
+/** The demo's "today" within a cycle: the 10th of the month. */
+export const todayOf = (cycle: number) => addDays(cycleStart(cycle), 9);
+
 const freshPersona = (id: PersonaId): PersonaState => ({
   personaId: id,
   onboarded: false,
   profile: PERSONAS[id].profile,
+  plans: PERSONAS[id].plans,
   cycle: 0,
   plan: PERSONAS[id].profile.plan,
   current: {},
+  coverStart: {},
   reasons: {},
   aiMessage: "",
   next: null,
@@ -179,6 +225,9 @@ const now = () => new Date().toISOString();
 
 /** "Weather income" → "weather income", but keeps acronyms like "MTR" intact. */
 const lowerFirst = (text: string) => text.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+
+const startsFor = (allocation: Allocation, previous: Partial<Record<CoverId, string>>, start: string) =>
+  Object.fromEntries((Object.keys(allocation) as CoverId[]).map((c) => [c, previous[c] ?? start])) as Partial<Record<CoverId, string>>;
 
 /** Storage that never throws (private windows, blocked site data). */
 const safeStorage = createJSONStorage(() => ({
@@ -207,6 +256,9 @@ export const useStore = create<State>()(
       const log = (kind: LogEvent["kind"], text: string) =>
         set((s) => ({ events: [{ at: now(), persona: s.personaId, kind, text }, ...s.events].slice(0, 50) }));
 
+      /** Plans changed, so next month's suggestion and this cycle's prevention ideas are stale. */
+      const plansChanged = (plans: UserPlan[]) => set({ plans, rebalance: null, generated: null });
+
       return {
         ...freshPersona("peter"),
         frame: "standalone",
@@ -215,22 +267,46 @@ export const useStore = create<State>()(
         simulated: null,
         lastSource: null,
         events: [],
+        requests: [],
+        idOutcome: "pass",
         toast: null,
         mobilePanel: false,
         epoch: 0,
 
         selectPersona: (id) => set((s) => ({ ...freshPersona(id), simulated: null, toast: null, epoch: s.epoch + 1 })),
 
-        finishOnboarding: ({ profile, allocation, reasons, message, source }) => {
-          set({ onboarded: true, profile, plan: profile.plan, current: allocation, reasons, aiMessage: message, lastSource: source, screen: "home" });
-          log("onboard", `${PERSONAS[get().personaId].name} subscribed to ${PLANS[profile.plan].name} (HK$${priceOf(profile.plan)}/month)`);
+        finishOnboarding: ({ profile, plans, allocation, reasons, message, source }) => {
+          const persona = PERSONAS[get().personaId];
+          set({
+            onboarded: true,
+            profile,
+            plans,
+            plan: profile.plan,
+            current: allocation,
+            coverStart: startsFor(allocation, {}, todayOf(0)),
+            reasons,
+            aiMessage: message,
+            lastSource: source,
+            screen: "home",
+          });
+          log("onboard", `${persona.name} subscribed to ${PLANS[profile.plan].name} (HK$${priceOf(profile.plan)}/month)`);
         },
 
         presetOnboard: () => {
           const persona = PERSONAS[get().personaId];
-          const { allocation, factors } = suggest(persona.profile, persona.current);
-          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, season: persona.current.season, allocation, factors, notes: [] });
-          set({ onboarded: true, plan: persona.profile.plan, current: allocation, reasons: saved.reasons, aiMessage: saved.message });
+          const ctx = contextFor(0, persona.plans);
+          const { allocation, factors } = suggest(persona.profile, ctx);
+          const saved = fallbacks.onboard({ name: persona.name, profile: persona.profile, season: ctx.season, allocation, factors, notes: [] });
+          set({
+            onboarded: true,
+            profile: persona.profile,
+            plans: persona.plans,
+            plan: persona.profile.plan,
+            current: allocation,
+            coverStart: startsFor(allocation, {}, MEMBER_SINCE),
+            reasons: saved.reasons,
+            aiMessage: saved.message,
+          });
         },
 
         setRebalance: (rebalance) => set({ rebalance, lastSource: rebalance.source }),
@@ -247,25 +323,60 @@ export const useStore = create<State>()(
 
         advanceCycle: () => {
           const s = get();
-          if (s.cycle === 1) return;
           const persona = PERSONAS[s.personaId];
-          const suggested = suggest(s.profile, nextContextOf(s)!, s.plan);
+          const nowCtx = contextOf(s);
+          const nextCtx = nextContextOf(s);
+          const suggested = suggest(s.profile, nextCtx, s.plan);
           const next = s.next ?? { plan: s.plan, allocation: suggested.allocation };
-          const noClaims = s.claims.length === 0;
+          const noClaims = !s.claims.some((c) => c.cycle === s.cycle);
           set({
-            cycle: 1,
-            bonus: bonusFrom(s.verified, 0),
-            loyalty: noClaims ? [{ label: "No-claim month", points: LOYALTY.noClaimMonthPoints, at: now() }, ...s.loyalty] : s.loyalty,
-            toast: noClaims
-              ? { title: `+${LOYALTY.noClaimMonthPoints} loyalty points`, body: "No claims last month. Thanks for staying safe.", tone: "reward" }
-              : null,
+            cycle: s.cycle + 1,
             plan: next.plan,
             current: next.allocation,
+            coverStart: startsFor(next.allocation, s.coverStart, nextCtx.date),
             reasons:
-              s.rebalance?.reasons ??
-              fallbacks.rebalance({ name: persona.name, month: "", season: persona.next.season, trigger: "", current: s.current, suggested: next.allocation, factors: suggested.factors }).reasons,
+              s.rebalance?.cycle === s.cycle
+                ? s.rebalance.reasons
+                : fallbacks.rebalance({
+                    name: persona.name,
+                    month: nextCtx.month,
+                    season: nextCtx.season,
+                    trigger: describeChange(nowCtx, nextCtx),
+                    current: s.current,
+                    suggested: next.allocation,
+                    factors: suggested.factors,
+                  }).reasons,
             next: null,
+            rebalance: null,
+            generated: null,
+            bonus: bonusFrom(s.verified, s.cycle),
+            loyalty: noClaims ? [{ label: "No-claim month", points: LOYALTY.noClaimMonthPoints, at: now() }, ...s.loyalty] : s.loyalty,
+            toast: noClaims ? { title: `+${LOYALTY.noClaimMonthPoints} loyalty points`, body: "No claims last month. Thanks for staying safe.", tone: "reward" } : null,
           });
+          log("plan", `${persona.name} started ${nextCtx.month}`);
+        },
+
+        addPlan: (p) => {
+          plansChanged([...get().plans, p]);
+          set({ toast: { title: "Plan added", body: "Forecover will line up protection, prevention and rewards for it.", tone: "info" } });
+          log("plan", `Added a plan: ${p.title}`);
+        },
+
+        updatePlan: (id, patch) => plansChanged(get().plans.map((p) => (p.id === id ? { ...p, ...patch } : p))),
+
+        cancelPlan: (id) => {
+          const s = get();
+          const plan = s.plans.find((p) => p.id === id);
+          if (!plan) return;
+          plansChanged(s.plans.map((p) => (p.id === id ? { ...p, cancelled: true } : p)));
+          set({
+            toast: {
+              title: `${plan.title} cancelled`,
+              body: "Cover already in force stays until the end of this cycle. Next month's suggestion is updated.",
+              tone: "info",
+            },
+          });
+          log("plan", `Cancelled a plan: ${plan.title}`);
         },
 
         redeem: (id) => {
@@ -323,28 +434,44 @@ export const useStore = create<State>()(
 
         setGenerated: (generated) => set({ generated }),
 
+        addActions: (actions, source) =>
+          set((s) => ({
+            generated: { cycle: s.cycle, source, actions: [...(s.generated?.cycle === s.cycle ? s.generated.actions : []), ...actions] },
+          })),
+
         pay: (trigger, source) => {
           const s = get();
           const id = `${trigger.code}@${trigger.issueTime}`;
           if (!s.onboarded || s.seenTriggers.includes(id)) return;
           set({ seenTriggers: [...s.seenTriggers, id] });
+          const info = (body: string) => set({ toast: { title: trigger.label, body, tone: "info" } });
 
-          const persona = PERSONAS[s.personaId];
           const { cover, issuer, share, inHours, because } = TRIGGERS[trigger.kind];
           const premium = (s.current[cover] ?? 0) + (s.current[cover] ? (s.bonus[cover] ?? 0) : 0);
-          if (premium <= 0) {
-            set({ toast: { title: trigger.label, body: `No ${lowerFirst(COVERS[cover].name)} cover on your plan this month.`, tone: "info" } });
-            return;
+          if (premium <= 0) return info(`No ${lowerFirst(COVERS[cover].name)} cover on your plan this month.`);
+          if (inHours && !withinHours(trigger.issueTime, workingHours(s.profile.answers))) {
+            return info("Outside your declared working hours, so no payout this time.");
           }
-          if (inHours && !withinHours(trigger.issueTime, persona.workingHours)) {
-            set({ toast: { title: trigger.label, body: "Outside your declared working hours, so no payout this time.", tone: "info" } });
-            return;
+          const lines = s.profile.answers.mtrLines ?? [];
+          if (trigger.line && lines.length && !lines.includes("unknown") && !lines.includes(trigger.line)) {
+            return info(`Not one of your lines (${lines.join(", ")}), so no payout.`);
+          }
+
+          // One payout per cover per day: a signal changing direction, upgrading, or a second warning doesn't pay twice.
+          const day = hktDay(trigger.issueTime);
+          const sameDay = s.payouts.find((p) => p.cover === cover && p.day === day);
+          if (sameDay) {
+            set({ payouts: s.payouts.map((p) => (p === sameDay ? { ...p, notes: [...p.notes, `${trigger.label}: already paid today`] } : p)) });
+            return info("Already paid today for this cover. One payout per day, however the warning changes.");
+          }
+          if (s.payouts.filter((p) => p.cover === cover && p.cycle === s.cycle).length >= MONTHLY_PAYOUT_CAP) {
+            return info(`Monthly limit of ${MONTHLY_PAYOUT_CAP} automatic payouts reached for this cover.`);
           }
 
           const amount = Math.round(coverFor(cover, premium, contextOf(s).season) * share);
           // Simulated signals may be stamped earlier in the day; keep their timeline realistic.
           const paidAt = source === "simulated" ? new Date(Date.parse(trigger.issueTime) + 2000).toISOString() : now();
-          const payout: Payout = { id, issuer, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source };
+          const payout: Payout = { id, cover, day, cycle: s.cycle, issuer, label: trigger.label, amount, issueTime: trigger.issueTime, paidAt, source, notes: [] };
           set({
             payouts: [payout, ...s.payouts],
             wallet: s.wallet + amount,
@@ -353,14 +480,34 @@ export const useStore = create<State>()(
           log("payout", `Automatic payout HK$${amount} (${trigger.label})`);
         },
 
-        addClaim: (result, source, limit) => {
-          const payout = result.decision === "approve" ? Math.min(result.estimateHKD, limit) : 0;
+        addClaim: ({ cover, description, amountHKD, incidentDate, limit, check }, result, source) => {
           const id = crypto.randomUUID();
+          const referred = !!check.refer || result?.decision !== "approve";
+          const payout = referred || !result ? 0 : Math.min(result.estimateHKD, check.capped ?? limit);
           // A random sample of automated approvals is re-checked by a person (1 in 20 in production).
           const audited = payout > 0 && parseInt(id.slice(0, 2), 16) < 13;
-          const claim: Claim = { ...result, id, at: now(), payout, source, review: audited ? "random audit" : undefined };
+          const claim: Claim = {
+            finding: result?.finding ?? "Sent to a claims handler",
+            severity: result?.severity ?? "none",
+            estimateHKD: result?.estimateHKD ?? 0,
+            decision: referred ? "refer_to_human" : "approve",
+            reason: check.refer ?? result?.reason ?? "",
+            id,
+            cover,
+            cycle: get().cycle,
+            at: now(),
+            incidentDate,
+            description,
+            amountHKD,
+            payout,
+            source: check.refer ? "rules" : source,
+            note: check.capped
+              ? `Claimed HK$${amountHKD.toLocaleString("en-HK")}, above your HK$${limit.toLocaleString("en-HK")} limit, so we pay up to the limit.`
+              : undefined,
+            review: check.refer ? "rules" : audited ? "random audit" : undefined,
+          };
           set((s) => ({ claims: [claim, ...s.claims], lastSource: source }));
-          log("claim", payout ? `Device claim approved: HK$${payout}${audited ? " (random audit)" : ""}` : "Device claim referred to a human handler");
+          log("claim", payout ? `${COVERS[cover].name} claim approved: HK$${payout}` : `${COVERS[cover].name} claim referred to a human handler`);
         },
 
         settleClaim: (id, settlement) => {
@@ -372,10 +519,10 @@ export const useStore = create<State>()(
             wallet: s.wallet + (settlement === "cash" ? claim.payout : 0),
             toast:
               settlement === "cash"
-                ? { title: `HK$${claim.payout} paid to your wallet`, body: "Device claim settled in cash.", tone: "payout" }
-                : { title: "Repair booked at FixIt", body: "Free repair, no excess, and a loaner phone while you wait.", tone: "payout" },
+                ? { title: `HK$${claim.payout} paid to your wallet`, body: "Claim settled in cash.", tone: "payout" }
+                : { title: "Partner fulfilment arranged", body: "No excess, and nothing out of pocket.", tone: "payout" },
           });
-          log("claim", settlement === "cash" ? `Claim settled in cash: HK$${claim.payout}` : "Claim settled by partner repair with a loaner phone");
+          log("claim", settlement === "cash" ? `Claim settled in cash: HK$${claim.payout}` : "Claim settled by a partner alternative");
         },
 
         appealClaim: (id) => {
@@ -399,12 +546,18 @@ export const useStore = create<State>()(
           log("reward", `Payout swapped for a HK$${credit.valueHKD} event credit`);
         },
 
+        recordNeed: (r) => {
+          set((s) => ({ requests: [{ ...r, at: now() }, ...s.requests].slice(0, 50) }));
+          log("demand", r.cover ? `Need "${r.text}" matched to ${COVERS[r.cover].name}` : `Unmet need: "${r.text}"`);
+        },
+
+        setIdOutcome: (idOutcome) => set({ idOutcome }),
         setScreen: (screen) => set({ screen }),
         setFrame: (frame) => set({ frame }),
         setForceSaved: (forceSaved) => set({ forceSaved }),
         togglePanel: () => set((s) => ({ panelHidden: !s.panelHidden })),
         setMobilePanel: (mobilePanel) => set({ mobilePanel }),
-        simulate: (kind) => set({ simulated: kind ? { kind, issueTime: simulatedIssueTime(get().personaId) } : null }),
+        simulate: (kind) => set((s) => ({ simulated: kind ? { kind, issueTime: simulatedIssueTime(workingHours(s.profile.answers)) } : null })),
         noteSource: (lastSource) => set({ lastSource }),
         dismissToast: () => set({ toast: null }),
         reset: () =>
@@ -413,8 +566,8 @@ export const useStore = create<State>()(
     },
     {
       name: "forecover-demo",
-      version: 6,
-      // Older saved demos used different persona ids; start fresh rather than migrate.
+      version: 7,
+      // Older saved demos used a different shape; start fresh rather than migrate.
       migrate: () => ({}) as State,
       storage: safeStorage,
       skipHydration: true,
@@ -424,29 +577,23 @@ export const useStore = create<State>()(
 );
 
 /** Simulated signals are stamped inside working hours so the demo works at any time of day. */
-function simulatedIssueTime(id: PersonaId) {
+function simulatedIssueTime(hours: [number, number]) {
   const date = new Date();
-  if (withinHours(date.toISOString(), PERSONAS[id].workingHours)) return date.toISOString();
+  if (withinHours(date.toISOString(), hours)) return date.toISOString();
   const today = date.toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" });
-  return new Date(`${today}T14:05:00+08:00`).toISOString();
+  const hour = String((hours[0] + 1) % 24).padStart(2, "0");
+  return new Date(`${today}T${hour}:05:00+08:00`).toISOString();
 }
 
 /* Derived values */
 
 export const personaOf = (s: State) => PERSONAS[s.personaId];
 
-/**
- * Combines the user's own answer with the persona's story: a trip booked next month
- * upgrades any travel or event plans, and a booked event carries over into that trip.
- */
-const withPlans = (ctx: Context, own: Plans): Context =>
-  own !== "none" && ctx.plans === "tripBooked"
-    ? { ...ctx, plans: "tripBooked", event: own === "eventBooked" || ctx.event }
-    : { ...ctx, plans: own, event: own === "eventBooked" };
+const held = (a: Allocation) => Object.keys(a) as CoverId[];
 
-export const contextOf = (s: State): Context => withPlans(s.cycle === 0 ? personaOf(s).current : personaOf(s).next, s.profile.plans);
+export const contextOf = (s: State): Context => contextFor(s.cycle, s.plans, held(s.current));
 
-export const nextContextOf = (s: State): Context | null => (s.cycle === 0 ? withPlans(personaOf(s).next, s.profile.plans) : null);
+export const nextContextOf = (s: State): Context => contextFor(s.cycle + 1, s.plans, held(s.next?.allocation ?? s.current));
 
 export const scoreOfState = (s: State) => scoreOf(personaOf(s).baseScore, s.verified);
 

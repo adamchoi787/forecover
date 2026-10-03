@@ -1,14 +1,16 @@
 "use client";
 
-import { ArrowRight, CalendarCheck, CalendarClock, CloudLightning, CloudSun, FileText, Gift, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ArrowRight, CalendarCheck, CloudLightning, CloudSun, FileText, Gift, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, hktTime } from "@/lib/format";
 import { useRebalance, useWeather } from "@/lib/hooks";
 import { PLANS, priceOf } from "@/lib/plans";
+import { workingHours } from "@/lib/profile";
 import { earnedIn, MONTHLY_POINTS_CAP } from "@/lib/rewards";
-import { contextOf, nextContextOf, pendingBonus, personaOf, pointsOf, scoreOfState, useStore } from "@/lib/store";
+import { contextOf, nextContextOf, pendingBonus, pointsOf, scoreOfState, useStore } from "@/lib/store";
 import { CoverRows, Donut, Legend } from "../Bundle";
+import { ComingUp } from "../ComingUp";
 import { Button, Card, Pill, SourceBadge } from "../ui";
 
 export function Home() {
@@ -57,43 +59,13 @@ export function Home() {
   );
 }
 
-/** Known plans over the next 3 months and what Forecover lines up for each. */
-function ComingUp() {
-  const persona = useStore(personaOf);
-  return (
-    <Card>
-      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-medium tracking-wider text-subtle uppercase">
-        <CalendarClock className="size-3.5" /> Coming up · next 3 months
-      </h3>
-      <ul className="space-y-3">
-        {persona.upcoming.map((u) => (
-          <li key={u.what} className="flex gap-3">
-            <span className="w-16 shrink-0 text-xs font-medium text-teal-dark">{u.when}</span>
-            <div className="min-w-0 flex-1 text-xs">
-              <p className="text-sm font-medium">{u.what}</p>
-              <p className="text-muted">
-                <span className="font-medium text-navy">Protect:</span> {u.protect}
-              </p>
-              <p className="text-muted">
-                <span className="font-medium text-navy">Prevent:</span> {u.prevent}
-              </p>
-              <p className="text-muted">
-                <span className="font-medium text-navy">Reward:</span> {u.reward}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 function WeatherCard() {
   const { status, error } = useWeather();
-  const persona = useStore(personaOf);
+  const answers = useStore((s) => s.profile.answers);
   const covered = useStore((s) => (s.current.weatherIncome ?? 0) > 0);
   const trigger = status?.trigger;
-  const [start, end] = persona.workingHours;
+  const [start, end] = workingHours(answers);
+  const hhmm = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
 
   return (
     <Card className={cx("flex items-center gap-3", trigger && "border-alert/40 bg-alert/5")}>
@@ -107,7 +79,7 @@ function WeatherCard() {
         <p className="text-xs text-subtle">
           {status?.source === "simulated" ? "Simulated HKO feed" : "Hong Kong Observatory · live"}
           {status && ` · ${hktTime(status.checkedAt)}`}
-          {covered && ` · pays ${String(start).padStart(2, "0")}:00–${end}:00`}
+          {covered && ` · pays ${start === 0 && end === 24 ? "any time" : `${hhmm(start)}–${hhmm(end)}`}`}
         </p>
       </div>
     </Card>
@@ -118,15 +90,6 @@ function RebalanceCard() {
   const s = useStore();
   const rebalance = useRebalance();
   const next = nextContextOf(s);
-
-  if (!next) {
-    return (
-      <Card className="flex items-center gap-3 text-sm">
-        <CalendarCheck className="size-5 text-teal" />
-        <span className="flex-1">Your {contextOf(s).month} plan is active. Next AI review before June.</span>
-      </Card>
-    );
-  }
 
   if (s.next) {
     return (

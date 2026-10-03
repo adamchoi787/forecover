@@ -1,19 +1,9 @@
-import type { CoverId } from "./covers";
-import type { Context, Profile } from "./profile";
-
-/** A known plan in the next few months, with the protection, prevention and reward it calls for. */
-export interface Upcoming {
-  when: string;
-  what: string;
-  protect: string;
-  prevent: string;
-  reward: string;
-  /** Saved prevention action for this plan, used when the live AI is unavailable. */
-  action: { cover: CoverId; title: string; detail: string; criteria: string; screenshot?: boolean };
-}
+import type { Profile } from "./profile";
+import type { UserPlan } from "./userPlans";
 
 export type PersonaId = "peter" | "mary";
 
+/** Demo personas: preset answers and plans. Everything they drive can also come from a real user's questionnaire. */
 export interface Persona {
   id: PersonaId;
   name: string;
@@ -21,14 +11,8 @@ export interface Persona {
   age: number;
   role: string;
   profile: Profile;
-  /** Declared working hours (HKT, 24h) for parametric weather cover. */
-  workingHours: [number, number];
-  current: Context;
-  next: Context;
-  /** One-line headline for the rebalance card. */
-  nextTrigger: string;
-  /** Known plans over the next 3 months. */
-  upcoming: Upcoming[];
+  /** Known plans, seeded for the demo; editable in the app. */
+  plans: UserPlan[];
   walletHKD: number;
   baseScore: number;
   /** Forecover Points already earned before the demo starts. */
@@ -42,39 +26,20 @@ export const PERSONAS: Record<PersonaId, Persona> = {
     initials: "PC",
     age: 26,
     role: "Part-time food delivery rider",
-    profile: { job: "rider", commute: "scooter", devices: "workPhone", plans: "none", home: "family", plan: "essential" },
-    workingHours: [9, 23],
-    current: { month: "April", season: "dry", plans: "none" },
-    next: { month: "May", season: "typhoon", plans: "none" },
-    nextTrigger: "Typhoon season starts in May",
-    upcoming: [
-      {
-        when: "From May",
-        what: "Typhoon season",
-        protect: "Your income on storm days",
-        prevent: "Typhoon kit ready, scooter secured",
-        reward: "Extra weather cover or a ride credit",
-        action: {
-          cover: "weatherIncome",
-          title: "Scooter secured for typhoon season",
-          detail: "Photo of your scooter with a cover and chain lock.",
-          criteria: "A scooter or motorbike with a cover or a chain or disc lock, parked in a sheltered spot.",
-        },
+    profile: {
+      areas: ["work", "devices", "commute"],
+      answers: {
+        plans: ["newDevice"],
+        job: ["rider"],
+        weatherStops: ["yes"],
+        workHours: ["long"],
+        devices: ["phone"],
+        phoneForWork: ["yes"],
+        commute: ["scooter"],
       },
-      {
-        when: "June",
-        what: "New phone on contract renewal",
-        protect: "Your new work phone from day one",
-        prevent: "Case and screen protector fitted",
-        reward: "Free screen protector fitting",
-        action: {
-          cover: "device",
-          title: "New phone protected on day one",
-          detail: "Photo of your new phone with its case on.",
-          criteria: "A smartphone inside a protective case, ideally with a screen protector.",
-        },
-      },
-    ],
+      plan: "essential",
+    },
+    plans: [{ id: "peter-phone", kind: "newDevice", title: "New phone on contract renewal", start: "2027-06-05" }],
     walletHKD: 126.5,
     baseScore: 62,
     startPoints: 12,
@@ -85,40 +50,24 @@ export const PERSONAS: Record<PersonaId, Persona> = {
     initials: "MW",
     age: 29,
     role: "Marketing executive, concert-goer and frequent traveller",
-    profile: { job: "office", commute: "transit", devices: "phoneLaptop", plans: "eventBooked", home: "alone", plan: "plus" },
-    workingHours: [9, 19],
-    current: { month: "April", season: "dry", plans: "eventBooked" },
-    next: { month: "May", season: "typhoon", plans: "tripBooked", event: true },
-    nextTrigger: "Tokyo concert trip booked for 12–18 May",
-    upcoming: [
-      {
-        when: "12–18 May",
-        what: "Tokyo concert trip",
-        protect: "Your ticket, flights and medical care abroad",
-        prevent: "E-ticket saved, luggage locked and tagged",
-        reward: "Tour merch or a hotel upgrade",
-        action: {
-          cover: "event",
-          title: "Concert-day plan saved",
-          detail: "Screenshot your venue directions or travel plan for show day.",
-          criteria: "A screenshot of a map, route or itinerary to a concert venue or event, showing a date or time.",
-          screenshot: true,
-        },
+    profile: {
+      areas: ["devices", "travel", "events", "commute"],
+      answers: {
+        plans: ["trip", "event"],
+        job: ["office"],
+        workHours: ["day"],
+        devices: ["phone", "laptop"],
+        travel: ["often"],
+        ticketValue: ["mid"],
+        commute: ["mtr"],
+        mtrLines: ["Island"],
+        home: ["alone"],
       },
-      {
-        when: "June",
-        what: "Typhoon season commute",
-        protect: "Getting to work when the MTR is disrupted",
-        prevent: "Backup route saved",
-        reward: "Ride credit",
-        action: {
-          cover: "mtrDisruption",
-          title: "Backup commute route saved",
-          detail: "Screenshot an alternative route to work that avoids your usual MTR line.",
-          criteria: "A screenshot of a journey planner or map showing a route between two places in Hong Kong.",
-          screenshot: true,
-        },
-      },
+      plan: "plus",
+    },
+    plans: [
+      { id: "mary-trip", kind: "trip", title: "Tokyo trip", start: "2027-05-12", end: "2027-05-18" },
+      { id: "mary-concert", kind: "event", title: "Tokyo concert", start: "2027-05-14", ticketHKD: 1000 },
     ],
     walletHKD: 842,
     baseScore: 71,

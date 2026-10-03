@@ -8,6 +8,8 @@ export interface Trigger {
   code: string;
   label: string;
   issueTime: string;
+  /** MTR line affected, for MTR triggers. */
+  line?: string;
 }
 
 interface TriggerRule {
@@ -38,8 +40,11 @@ export const TRIGGERS: Record<TriggerKind, TriggerRule> = {
  * Feeds for the demo. Live versions need data partnerships: MTR service status (its open data
  * covers arrival times, not incidents) and ticketing platforms' cancellation notices.
  */
-export function simulatedTrigger(kind: "mtr" | "eventCancelled", issueTime: string): Trigger {
+export function simulatedTrigger(kind: "mtr" | "eventCancelled", issueTime: string, line = "Tsuen Wan"): Trigger {
   return kind === "mtr"
-    ? { kind, code: "MTR-TWL-30", label: "Tsuen Wan Line delay (30 min+)", issueTime }
-    : { kind, code: "EVT-0514", label: "Concert cancelled by the organiser", issueTime };
+    ? { kind, code: `MTR-${line}-30`, label: `${line} Line delay (30 min+)`, issueTime, line }
+    : { kind, code: "EVT-CANCEL", label: "Concert cancelled by the organiser", issueTime };
 }
+
+/** Parametric payouts per cover per billing cycle. */
+export const MONTHLY_PAYOUT_CAP = 3;

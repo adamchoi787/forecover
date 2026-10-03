@@ -1,22 +1,36 @@
 "use client";
 
-import { BadgeCheck, IdCard, Lock, ScanLine } from "lucide-react";
+import { AlertTriangle, BadgeCheck, IdCard, Lock, RotateCcw, ScanLine, UserRound } from "lucide-react";
 import { useState } from "react";
 import { cx } from "@/lib/format";
+import { useStore, type IdOutcome } from "@/lib/store";
 import { Card, Pill, Typing } from "./ui";
 
-type Doc = "hkid" | "passport";
-type Status = "pending" | "checking" | "verified";
+const DOCS = [
+  { id: "hkid", label: "HKID" },
+  { id: "passport", label: "Passport" },
+  { id: "permit", label: "Mainland Travel Permit" },
+  { id: "other", label: "Other ID" },
+] as const;
+
+type Doc = (typeof DOCS)[number]["id"];
+type Status = "pending" | "checking" | IdOutcome | "manual";
 
 interface Person {
   id: string;
   label: string;
 }
 
+const OUTCOME: Record<Exclude<IdOutcome, "pass">, { text: string; next: "retry" | "switch" | "manual" }> = {
+  blurry: { text: "The photo is too blurry to read. Retake it in good light, flat on a table.", next: "retry" },
+  expired: { text: "This document has expired. Use a valid one or choose another ID.", next: "switch" },
+  mismatch: { text: "The name doesn't match your account, so a person will check it within one working day.", next: "manual" },
+};
+
 /**
- * Placeholder for identity verification (HKID or passport). In production this hands
- * off to the insurer partner's licensed eKYC provider. The prototype collects nothing:
- * no image, number or name leaves the page.
+ * Placeholder for identity verification. In production this hands off to the insurer partner's
+ * licensed eKYC provider. The prototype collects nothing: no image, number or name leaves the page.
+ * The outcome is set from the demo panel to show the failure paths.
  */
 export function IdentityCheck({ people }: { people: Person[] }) {
   return (
@@ -45,50 +59,70 @@ export function IdentityCheck({ people }: { people: Person[] }) {
 }
 
 function IdentityRow({ label }: { label: string }) {
+  const outcome = useStore((s) => s.idOutcome);
   const [doc, setDoc] = useState<Doc>("hkid");
   const [status, setStatus] = useState<Status>("pending");
+  const docLabel = DOCS.find((d) => d.id === doc)!.label;
 
   const scan = () => {
     setStatus("checking");
-    setTimeout(() => setStatus("verified"), 1200);
+    setTimeout(() => setStatus(outcome === "mismatch" ? "manual" : outcome), 1200);
   };
+  const failure = status === "blurry" || status === "expired" ? OUTCOME[status] : null;
 
   return (
     <div className="rounded-xl bg-mist p-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium">{label}</p>
-        {status !== "verified" && (
-          <div className="flex rounded-full bg-white p-0.5 text-[11px] ring-1 ring-line">
-            {(["hkid", "passport"] as const).map((d) => (
-              <button
-                key={d}
-                onClick={() => setDoc(d)}
-                disabled={status === "checking"}
-                className={cx("rounded-full px-2.5 py-1", doc === d ? "bg-navy text-white" : "text-subtle")}
-              >
-                {d === "hkid" ? "HKID" : "Passport"}
-              </button>
+        {status !== "pass" && status !== "manual" && (
+          <select
+            value={doc}
+            disabled={status === "checking"}
+            onChange={(e) => {
+              setDoc(e.target.value as Doc);
+              setStatus("pending");
+            }}
+            className="rounded-full bg-white px-2 py-1 text-[11px] ring-1 ring-line"
+          >
+            {DOCS.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
             ))}
-          </div>
+          </select>
         )}
       </div>
       <div className="mt-2">
-        {status === "pending" && (
-          <button
-            onClick={scan}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-lilac bg-white py-3 text-xs text-muted transition hover:border-teal hover:text-navy"
-          >
-            <ScanLine className="size-4" /> Scan {doc === "hkid" ? "HKID card" : "passport photo page"}
-          </button>
+        {(status === "pending" || failure) && (
+          <>
+            {failure && (
+              <p className="mb-2 flex gap-1.5 text-xs text-alert">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {failure.text}
+              </p>
+            )}
+            <button
+              onClick={scan}
+              className={cx(
+                "flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-lilac bg-white py-3 text-xs text-muted transition hover:border-teal hover:text-navy",
+              )}
+            >
+              {failure ? <RotateCcw className="size-4" /> : <ScanLine className="size-4" />} {failure ? "Try again" : "Scan"} {docLabel}
+            </button>
+          </>
         )}
         {status === "checking" && (
           <p className="flex items-center justify-center gap-2 py-3 text-xs text-subtle">
             <Typing /> Checking document…
           </p>
         )}
-        {status === "verified" && (
+        {status === "pass" && (
           <p className="flex items-center gap-1.5 py-1 text-xs font-medium text-good">
-            <BadgeCheck className="size-4" /> {doc === "hkid" ? "HKID" : "Passport"} verified (demo)
+            <BadgeCheck className="size-4" /> {docLabel} verified (demo)
+          </p>
+        )}
+        {status === "manual" && (
+          <p className="flex gap-1.5 py-1 text-xs text-muted">
+            <UserRound className="mt-0.5 size-3.5 shrink-0" /> {OUTCOME.mismatch.text} You can start your cover meanwhile; payouts wait for the check.
           </p>
         )}
       </div>

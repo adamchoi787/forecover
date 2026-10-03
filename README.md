@@ -8,7 +8,7 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 
 | Scene | What happens |
 | --- | --- |
-| 1. Questionnaire | A short multiple-choice questionnaire written by the AI for the channel the user came from. Any question also takes a typed answer, which the AI maps to the closest option. The optimiser proposes a bundle; the AI explains each cover in one line. The user can then **Customise** it (change plan, add or remove any cover, set each amount) or **Edit answers**. |
+| 1. Questionnaire | The user picks the areas they care about (work, devices, health, travel, events, home, money, getting around, pets, or "something else" in their own words). Only questions for those areas are asked; many allow several answers, every one has "Not sure" and "Other", and "Ask me more" brings AI-chosen follow-ups. Typed answers the AI can't confidently read are confirmed, never guessed. Then a plan, a bundle, and **Customise** or **Edit answers**. |
 | 2. Bundle | Live cover, cover amounts, live HKO warning status, Protection Score. |
 | 3. Rebalance | AI suggests next month's split. The user adjusts it in HK$5 steps, with the AI suggestion marked on every cover, and confirms. Nothing changes without a tap. |
 | 4. Prevention | The AI writes prevention actions for the user's upcoming plans (worked examples sit alongside). A verified action raises the Protection Score and earns a reward the user chooses, with an AI recommendation: extra cover next month, a partner perk (often spare partner capacity, e.g. hotel upgrade, mobile data) or points. Loyalty points for no-claim months. |
@@ -20,6 +20,15 @@ Built by team **Fable6.7** for the HKAI Summit, bolttech track: *Reinventing ins
 After the bundle is proposed there is an identity-check placeholder (HKID or passport, plus the helper's document when helper cover is chosen). It is simulated and collects no ID data; production would hand off to the insurer's licensed eKYC provider.
 
 `/partner` is the partner console: KPIs, plans, seasonal cover mix, unit economics, an interactive prevention test, responsible-AI controls, and a per-cover pricing check ("Do the numbers work?"). Figures are illustrative.
+
+## Edge cases handled
+
+- **Payouts:** one per cover per day (a signal changing direction, upgrading to No. 9/10, or Signal 8 then Black Rain doesn't pay twice), at most 3 a month per cover, working hours that cross midnight, and MTR payouts only for the user's own lines.
+- **Anti-gaming:** no new or increased weather cover while a cyclone signal is in force; event cover needs 14 days' notice; new device, pet and contents cover have waiting periods.
+- **Claims:** any claim-based cover, with the right evidence for each. Rules run first: cover not held, before cover started or in the future is blocked; waiting-period and possible duplicate claims go to a person; amounts above the limit are capped. AI approves or refers, never declines; random audits and appeals.
+- **Plans over time:** billing cycles run month after month; users add, edit and cancel their own plans (dates validated, history kept), and the AI re-suggests protection, prevention and rewards.
+- **Open-ended input:** "Can't find it? Tell us" maps needs to the closest cover or records unmet demand for partners; users can propose their own prevention actions; "More ideas" asks the AI for further actions.
+- **ID check placeholder:** the demo panel switches between verified, too blurry, expired and name mismatch (manual review). No ID data is collected.
 
 ## Plans
 
@@ -45,6 +54,10 @@ Prices are fixed per plan (never set per person). The AI recommends a plan from 
 | Domestic helper | Claim | Statutory employees' compensation plus helper medical |
 | MTR disruption | Automatic | 30 min+ disruption on your line at commute time (simulated feed) |
 | Scam & e-wallet fraud | Claim | Unauthorised transactions and reported scams |
+| Home contents & liability | Claim | Theft, fire and water damage, plus liability; works for renters |
+| Pet medical | Claim | Vet treatment for illness or injury |
+| Hospital cash | Claim | A fixed amount per day in hospital |
+| Outpatient & clinic | Claim | Doctor visits and medicine |
 | Concert & event tickets | Automatic | Organiser cancels or postpones: 25% of ticket cover for non-refundable fees and travel. Can't attend (hospital, Signal 8 at showtime, transport suspended): full ticket value. Bought 14+ days ahead, cost spread over the months before the show |
 
 Each cover is priced so expected claims (claims per month × average paid) are 50–60% of premium at a typical premium. Covers whose claim cost doesn't shrink with the limit (device, travel, bicycle, helper) have a minimum premium. `src/lib/covers.test.ts` enforces 40–70% at the typical premium and at most 70% at the minimum.
@@ -78,7 +91,8 @@ On a laptop the app shows in a phone frame with presenter controls beside it. On
 | Key | Action |
 | --- | --- |
 | `1`–`8` | Jump to a scene |
-| `S` / `B` / `M` / `E` | Simulate Signal 8 / Black Rainstorm / MTR disruption / event cancellation |
+| `T` | Simulate Standby Signal No. 1 (locks new weather cover) |
+| `S` / `B` / `M` / `E` | Simulate Signal 8 / Black Rainstorm / MTR disruption on the user's line / event cancellation |
 | `C` | Clear simulations (back to the live HKO feed) |
 | `R` | Reset the current persona |
 | `H` | Hide the controls (for clean recording) |

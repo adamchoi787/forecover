@@ -3,37 +3,23 @@
 import { Sparkles } from "lucide-react";
 import { useRebalance } from "@/lib/hooks";
 import { suggest } from "@/lib/optimiser";
-import { contextOf, nextContextOf, useStore } from "@/lib/store";
+import { nextContextOf, useStore } from "@/lib/store";
 import { BundleEditor } from "../BundleEditor";
-import { CoverRows } from "../Bundle";
 import { Card, SourceBadge } from "../ui";
 
 export function Plan() {
   const s = useStore();
   const next = nextContextOf(s);
 
-  if (!next) {
-    return (
-      <div className="space-y-3 bg-mist p-4">
-        <Card>
-          <p className="font-medium">Your {contextOf(s).month} plan is active</p>
-          <p className="mt-1 text-sm text-muted">Forecover will suggest June&apos;s split before the cycle ends. Nothing changes without your tap.</p>
-        </Card>
-        <Card>
-          <CoverRows allocation={s.current} reasons={s.reasons} season={contextOf(s).season} />
-        </Card>
-      </div>
-    );
-  }
-
   return (
     <BundleEditor
+      key={s.cycle}
       initialPlan={s.next?.plan ?? s.plan}
       initialAllocation={s.next?.allocation ?? s.current}
       suggestFor={(plan) => suggest(s.profile, next, plan).allocation}
-      reasons={s.rebalance?.reasons}
+      reasons={s.rebalance?.cycle === s.cycle ? s.rebalance.reasons : undefined}
       previous={s.current}
-      season={next.season}
+      context={next}
       confirmLabel={`Confirm ${next.month} plan`}
       onConfirm={s.confirmNext}
       secondary={{ label: "Keep current", onClick: s.keepCurrent }}

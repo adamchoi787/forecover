@@ -1,15 +1,15 @@
 "use client";
 
-import { Award, Check, Cpu, Gift, RotateCcw, ShieldCheck, ShieldPlus, Sparkles, Ticket, UserRound, Wallet } from "lucide-react";
+import { Award, Check, Cpu, Gift, Lightbulb, RotateCcw, ShieldCheck, ShieldPlus, Sparkles, Ticket, UserRound, Wallet } from "lucide-react";
 import { useState } from "react";
-import type { Source } from "@/lib/ai";
+import type { SavedAction, Source } from "@/lib/ai";
 import { askAI } from "@/lib/client";
-import { COVERS, coverFor } from "@/lib/covers";
+import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd } from "@/lib/format";
 import { useGeneratedPrevention } from "@/lib/hooks";
 import { tasksFor, type PreventionTask } from "@/lib/prevention";
-import { labelFor, type Profile } from "@/lib/profile";
-import { BONUS_COVER_HKD, earnedIn, LOYALTY, MONTHLY_POINTS_CAP, REWARDS, rewardById, type RewardChoice } from "@/lib/rewards";
+import { describeAnswers, has, type Profile } from "@/lib/profile";
+import { BONUS_COVER_HKD, CATEGORIES, earnedIn, LOYALTY, MONTHLY_POINTS_CAP, REWARDS, rewardById, rewardsFor, type RewardCategory, type RewardChoice } from "@/lib/rewards";
 import { contextOf, doneThisCycle, nextContextOf, pointsOf, scoreOfState, useStore } from "@/lib/store";
 import { PhotoButton } from "../PhotoButton";
 import { Button, Card, Pill, SourceBadge, Typing } from "../ui";
@@ -61,21 +61,36 @@ export function Prevent() {
 
 function Earn() {
   const s = useStore();
-  const generated = useGeneratedPrevention();
+  const { generated, more, loadingMore, toTask } = useGeneratedPrevention();
   const done = doneThisCycle(s);
   const examples = tasksFor(s.current);
+  const [noMore, setNoMore] = useState(false);
 
   return (
     <>
       <p className="px-1 text-xs text-subtle">Each verified action earns a reward you choose. Only verified actions count.</p>
 
       <div className="flex items-center justify-between px-1 pt-1">
-        <h3 className="text-xs font-medium tracking-wider text-subtle uppercase">For what&apos;s coming up</h3>
+        <h3 className="text-xs font-medium tracking-wider text-subtle uppercase">For your plans and covers</h3>
         <SourceBadge source={generated?.source ?? null} />
       </div>
       {generated
         ? generated.actions.map((t) => <TaskCard key={t.id} task={t} done={done.includes(t.id)} />)
         : [0, 1].map((i) => <Card key={i} className="h-24 animate-pulse" />)}
+
+      {generated && (
+        <Button
+          variant="secondary"
+          className="w-full text-xs"
+          disabled={loadingMore || noMore}
+          onClick={async () => setNoMore((await more()) === 0)}
+        >
+          {loadingMore ? <Typing /> : <Sparkles className="size-4 text-teal-dark" />}
+          {noMore ? "No more ideas for now" : "More ideas"}
+        </Button>
+      )}
+
+      <ProposeAction onAdd={(a) => s.addActions([toTask(s.personaId, (generated?.actions.length ?? 0) + 100, a, { proposed: true })], "live")} />
 
       <h3 className="px-1 pt-2 text-xs font-medium tracking-wider text-subtle uppercase">Examples for your covers</h3>
       {examples.map((t) => (
@@ -85,15 +100,78 @@ function Earn() {
   );
 }
 
+/** The user proposes their own prevention action; the AI decides whether and how it can be verified. */
+function ProposeAction({ onAdd }: { onAdd: (a: SavedAction) => void }) {
+  const forceSaved = useStore((s) => s.forceSaved);
+  const current = useStore((s) => s.current);
+  const covers = Object.keys(current) as CoverId[];
+  const [idea, setIdea] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function submit() {
+    if (!idea.trim()) return;
+    setBusy(true);
+    const { data } = await askAI("propose", { text: idea.trim(), covers }, forceSaved);
+    if (data.verifiable) {
+      onAdd({ cover: data.cover as CoverId, title: data.title, detail: data.detail, criteria: data.criteria, screenshot: data.screenshot });
+      setIdea("");
+    }
+    setReply({ ok: data.verifiable, text: data.verifiable ? `Added: ${data.title}. ${data.reason}` : `${data.reason} It's still a good idea; it just can't earn a reward.` });
+    setBusy(false);
+  }
+
+  return (
+    <Card className="space-y-2 p-3.5">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-subtle">
+        <Lightbulb className="size-3.5" /> Suggest your own action
+      </p>
+      <div className="flex gap-2">
+        <input
+          value={idea}
+          onChange={(e) => setIdea(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
+          placeholder="e.g. I put my laptop in a padded sleeve"
+          className="min-w-0 flex-1 rounded-xl border border-line bg-mist px-3 py-2 text-sm focus:border-teal focus:outline-none"
+        />
+        <Button variant="secondary" className="px-3 text-xs" disabled={!idea.trim() || busy} onClick={submit}>
+          {busy ? <Typing /> : "Check"}
+        </Button>
+      </div>
+      {reply && <p className={cx("text-xs", reply.ok ? "text-good" : "text-muted")}>{reply.text}</p>}
+    </Card>
+  );
+}
+
+const PAGE = 6;
+
 function Rewards() {
   const s = useStore();
   const points = pointsOf(s);
   const months = s.cycle + 1;
+  const [filter, setFilter] = useState<RewardCategory | "forYou" | "all">("forYou");
+  const [shown, setShown] = useState(PAGE);
+  const ordered = rewardsFor(s.profile.areas, contextOf(s).plans.map((p) => p.kind));
+  const list = filter === "forYou" ? ordered : filter === "all" ? REWARDS : REWARDS.filter((r) => r.category === filter);
 
   return (
     <>
-      <h3 className="px-1 text-xs font-medium tracking-wider text-subtle uppercase">Redeem points</h3>
-      {REWARDS.map((r) => (
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {[{ id: "forYou", label: "Picked for you" }, { id: "all", label: "All" }, ...CATEGORIES].map((c) => (
+          <button
+            key={c.id}
+            onClick={() => {
+              setFilter(c.id as typeof filter);
+              setShown(PAGE);
+            }}
+            className={cx("shrink-0 rounded-full border px-3 py-1 text-xs", filter === c.id ? "border-navy bg-navy text-white" : "border-line bg-white")}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {filter === "forYou" && <p className="px-1 text-[11px] text-subtle">Ordered by the areas and plans you told us about.</p>}
+      {list.slice(0, shown).map((r) => (
         <Card key={r.id} className="flex items-center gap-3 p-3.5">
           <span className={cx("grid size-10 shrink-0 place-items-center rounded-xl", r.kind === "cash" ? "bg-sun/30 text-navy" : "bg-ice text-teal-dark")}>
             {r.kind === "cash" ? <Wallet className="size-5" /> : r.kind === "perk" ? <Gift className="size-5" /> : <Ticket className="size-5" />}
@@ -109,6 +187,11 @@ function Rewards() {
           </Button>
         </Card>
       ))}
+      {list.length > shown && (
+        <Button variant="secondary" className="w-full text-xs" onClick={() => setShown((n) => n + PAGE)}>
+          Show more ({list.length - shown})
+        </Button>
+      )}
 
       <h3 className="px-1 pt-2 text-xs font-medium tracking-wider text-subtle uppercase">Loyalty</h3>
       <Card className="space-y-2.5 p-3.5 text-sm">
@@ -162,11 +245,11 @@ function Rewards() {
 /** Rule-based reward pick, used offline and for device checks that don't go through the AI. */
 function ruleReward(task: PreventionTask, profile: Profile): RewardChoice {
   if (["event", "travel", "flightDelay"].includes(task.cover)) return "perk";
-  if (profile.job === "rider" || profile.job === "freelancer" || profile.job === "student") return "points";
+  if (has(profile.answers, "job", "rider", "freelancer", "student")) return "points";
   return "cover";
 }
 
-const describeUser = (p: Profile) => `${labelFor("job", p.job)}; gets around by ${labelFor("commute", p.commute)}; plans: ${labelFor("plans", p.plans)}`;
+const describeUser = (p: Profile) => describeAnswers(p.answers) || `cares about ${p.areas.join(", ")}`;
 
 type Verdict = { pass: boolean; reason: string; source: Source } | null;
 

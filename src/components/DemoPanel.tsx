@@ -1,11 +1,11 @@
 "use client";
 
-import { CloudLightning, CloudRain, ExternalLink, EyeOff, FastForward, RadioTower, RotateCcw, Ticket, TrainFront, X } from "lucide-react";
+import { CloudLightning, CloudRain, ExternalLink, EyeOff, FastForward, RadioTower, RotateCcw, Ticket, TrainFront, Wind, X } from "lucide-react";
 import { cx } from "@/lib/format";
 import { useWeather } from "@/lib/hooks";
 import { PERSONAS, type PersonaId } from "@/lib/personas";
 import { SCENES, SHORTCUTS } from "@/lib/scenes";
-import { nextContextOf, useStore } from "@/lib/store";
+import { nextContextOf, useStore, type IdOutcome } from "@/lib/store";
 import { SourceBadge } from "./ui";
 
 /** Presenter controls: personas, scene shortcuts, weather simulation, AI fallback and reset. */
@@ -19,7 +19,7 @@ export function DemoPanel({ onClose }: { onClose?: () => void }) {
       <div className="flex items-center justify-between">
         <div>
           <p className="font-bold">Demo controls</p>
-          <p className="text-xs text-lilac">Keys 1–8 · S · B · M · E · C · R · H</p>
+          <p className="text-xs text-lilac">Keys 1–8 · T · S · B · M · E · C · R · H</p>
         </div>
         {onClose ? (
           <button onClick={onClose} aria-label="Close demo controls" className="text-lilac hover:text-white">
@@ -59,7 +59,8 @@ export function DemoPanel({ onClose }: { onClose?: () => void }) {
       </Section>
 
       <Section title="Payout triggers">
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-3 gap-1">
+          <Control icon={Wind} label="Signal 1" hint="T" active={s.simulated?.kind === "signal1"} onClick={SHORTCUTS.t} />
           <Control icon={CloudLightning} label="Signal 8" hint="S" active={s.simulated?.kind === "signal8"} onClick={SHORTCUTS.s} />
           <Control icon={CloudRain} label="Rain" hint="B" active={s.simulated?.kind === "blackRain"} onClick={SHORTCUTS.b} />
           <Control icon={TrainFront} label="MTR" hint="M" active={s.simulated?.kind === "mtr"} onClick={SHORTCUTS.m} />
@@ -74,12 +75,21 @@ export function DemoPanel({ onClose }: { onClose?: () => void }) {
       <Section title="Cycle & AI">
         <button
           onClick={s.advanceCycle}
-          disabled={!next || !s.onboarded}
+          disabled={!s.onboarded}
           className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-3 py-2 text-xs hover:bg-white/10 disabled:opacity-40"
         >
           <FastForward className="size-4 text-teal" />
-          {next ? `Start ${next.month} cycle` : "Already in the new cycle"}
+          Start {next.month} cycle
         </button>
+        <label className="mt-2 flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs">
+          <span>ID check outcome</span>
+          <select value={s.idOutcome} onChange={(e) => s.setIdOutcome(e.target.value as IdOutcome)} className="rounded bg-navy px-1.5 py-0.5 text-xs">
+            <option value="pass">Verified</option>
+            <option value="blurry">Too blurry</option>
+            <option value="expired">Expired</option>
+            <option value="mismatch">Name mismatch</option>
+          </select>
+        </label>
         <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs">
           <span>Force saved AI replies</span>
           <input type="checkbox" checked={s.forceSaved} onChange={(e) => s.setForceSaved(e.target.checked)} className="accent-teal" />

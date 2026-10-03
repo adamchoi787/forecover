@@ -18,7 +18,7 @@ export interface HkoWarning {
 export type WarnSum = Record<string, HkoWarning>;
 
 
-export type WeatherKind = "signal8" | "blackRain";
+export type WeatherKind = "signal1" | "signal8" | "blackRain";
 
 export interface WeatherStatus {
   source: "live" | "simulated";
@@ -55,6 +55,7 @@ export function toStatus(warnsum: WarnSum, source: WeatherStatus["source"]): Wea
 
 /** Saved payloads in HKO's exact format, used by the demo's simulate switch. */
 export function simulatedWarnsum(kind: WeatherKind, issueTime = new Date().toISOString()): WarnSum {
+  if (kind === "signal1") return { WTCSGNL: { name: "Standby Signal No. 1", code: "TC1", actionCode: "ISSUE", issueTime, type: "No. 1 Standby Signal" } };
   return kind === "signal8"
     ? { WTCSGNL: { name: "Tropical Cyclone Warning Signal", code: "TC8NE", actionCode: "ISSUE", issueTime, type: "No. 8 Northeast Gale or Storm Signal" } }
     : { WRAIN: { name: "Rainstorm Warning Signal", code: "WRAINB", actionCode: "ISSUE", issueTime, type: "Black" } };
@@ -64,7 +65,14 @@ export function simulatedWarnsum(kind: WeatherKind, issueTime = new Date().toISO
 export const hktHour = (iso: string) =>
   Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Hong_Kong" }).format(new Date(iso)));
 
+/** Working hours may cross midnight (e.g. 22:00–06:00). */
 export const withinHours = (iso: string, [start, end]: [number, number]) => {
   const h = hktHour(iso);
-  return h >= start && h < end;
+  return start < end ? h >= start && h < end : h >= start || h < end;
 };
+
+/** Hong Kong calendar day, for once-per-day payout rules. */
+export const hktDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Hong_Kong" });
+
+/** True while any tropical cyclone signal (No. 1 or above) is in force. */
+export const cycloneSignalInForce = (status: WeatherStatus | null) => !!status?.warnings.some((w) => w.code.startsWith("TC"));

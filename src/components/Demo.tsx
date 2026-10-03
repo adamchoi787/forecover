@@ -4,12 +4,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { warmUp } from "@/lib/client";
 import { useHydrated, useTriggerEngine } from "@/lib/hooks";
 import { SHORTCUTS } from "@/lib/scenes";
-import { personaOf, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
 import { DemoPanel } from "./DemoPanel";
 import { ForecoverApp } from "./ForecoverApp";
 import { PartnerEmbed } from "./PartnerEmbed";
 import { PhoneFrame } from "./PhoneFrame";
-import { loadQuestionnaire } from "./screens/Onboarding";
 import { Logo } from "./ui";
 
 export function Demo() {
@@ -27,10 +26,7 @@ function Stage() {
 
   useTriggerEngine();
   useShortcuts();
-  const month = useStore((s) => personaOf(s).current.month);
-  const forceSaved = useStore((s) => s.forceSaved);
   useEffect(() => void warmUp(), []);
-  useEffect(() => void loadQuestionnaire(embedded, month, forceSaved), [embedded, month, forceSaved]);
 
   const app = embedded ? <PartnerEmbed /> : <ForecoverApp />;
 

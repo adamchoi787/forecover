@@ -1,4 +1,4 @@
-import type { Profile } from "./profile";
+import { has, type Answers, type AreaId } from "./profile";
 
 /**
  * Subscription plans. The price is fixed per plan (insurer-approved rates, never set per
@@ -30,11 +30,12 @@ export const PLAN_IDS = Object.keys(PLANS) as PlanId[];
 
 export const priceOf = (id: PlanId) => PLANS[id].monthlyHKD;
 
-/** Rule-based plan suggestion from the answers so far; the user always chooses. */
-export function recommendPlan(p: Partial<Omit<Profile, "plan">>): PlanId {
-  const plansAhead = p.plans === "travelOften" || p.plans === "tripBooked" || p.plans === "eventBooked";
-  if (p.home === "helper") return plansAhead ? "max" : "plus";
-  if (plansAhead) return "plus";
-  if (p.job === "student") return "starter";
+/** Rule-based plan suggestion from the areas and answers so far; the user always chooses. */
+export function recommendPlan(areas: AreaId[], a: Answers): PlanId {
+  const plansAhead = has(a, "plans", "trip", "event") || has(a, "travel", "often");
+  if (has(a, "home", "helper")) return plansAhead || areas.length >= 5 ? "max" : "plus";
+  if (areas.length >= 6) return "max";
+  if (plansAhead || has(a, "pets", "dog", "cat", "other") || areas.length >= 4) return "plus";
+  if (has(a, "job", "student") || areas.length <= 1) return "starter";
   return "essential";
 }

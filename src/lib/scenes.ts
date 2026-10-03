@@ -17,7 +17,7 @@ function show(screen: Screen, frame: "standalone" | "embed" = "standalone") {
 
 /** Scenes before the cycle change need this month's state back. */
 function ensureFirstCycle() {
-  if (store().cycle === 1) {
+  if (store().cycle !== 0) {
     store().reset();
     store().presetOnboard();
   }
@@ -47,7 +47,7 @@ export const SCENES: Scene[] = [
     run: () => {
       ensure();
       store().simulate(null);
-      store().advanceCycle();
+      if (store().cycle === 0) store().advanceCycle();
       show("home");
     },
   },
@@ -62,6 +62,7 @@ export const SHORTCUTS: Record<string, () => void> = {
   b: () => store().simulate("blackRain"),
   m: () => store().simulate("mtr"),
   e: () => store().simulate("eventCancelled"),
+  t: () => store().simulate("signal1"),
   c: () => store().simulate(null),
   r: () => store().reset(),
   h: () => store().togglePanel(),

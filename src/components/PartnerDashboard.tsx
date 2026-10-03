@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, Gift, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Gift, MessageSquarePlus, CloudLightning, ShieldCheck, Smartphone, SlidersHorizontal, UserRound, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { COVERS, pricingCheck, type CoverId } from "@/lib/covers";
 import { cx, hkd, hktTime, pct } from "@/lib/format";
 import { useHydrated } from "@/lib/hooks";
 import { suggest, type Allocation } from "@/lib/optimiser";
+import { monthName } from "@/lib/calendar";
+import { contextFor } from "@/lib/context";
 import { PERSONAS } from "@/lib/personas";
 import { PLAN_IDS, PLANS, priceOf } from "@/lib/plans";
 import { useStore, type LogEvent } from "@/lib/store";
@@ -92,7 +94,10 @@ export function PartnerDashboard() {
           <ValueFrameworks />
           <DataLoop />
         </div>
-        <PilotMetrics />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <PilotMetrics />
+          <UnmetDemand hydrated={hydrated} />
+        </div>
 
         <PlansCard />
         <PricingTable />
@@ -109,8 +114,8 @@ function SeasonMix() {
   const peter = PERSONAS.peter;
   const price = priceOf(peter.profile.plan);
   const rows: { label: string; allocation: Allocation }[] = [
-    { label: `Dry season (${peter.current.month})`, allocation: suggest(peter.profile, peter.current).allocation },
-    { label: `Typhoon season (${peter.next.month})`, allocation: suggest(peter.profile, peter.next).allocation },
+    { label: `Dry season (${monthName(0)})`, allocation: suggest(peter.profile, contextFor(0, peter.plans)).allocation },
+    { label: `Typhoon season (${monthName(1)})`, allocation: suggest(peter.profile, contextFor(1, peter.plans)).allocation },
   ];
 
   return (
@@ -350,6 +355,34 @@ function PricingTable() {
   );
 }
 
+/** Needs users described that no cover matched: demand signals for new products and partners. */
+function UnmetDemand({ hydrated }: { hydrated: boolean }) {
+  const requests = useStore((s) => s.requests);
+  const session = hydrated ? requests : [];
+  return (
+    <Card>
+      <h2 className="flex items-center gap-2 font-bold">
+        <MessageSquarePlus className="size-4 text-teal" /> What users asked for
+      </h2>
+      <p className="text-sm text-subtle">Needs typed into &ldquo;Can&apos;t find it? Tell us&rdquo;, matched by AI or logged as unmet demand.</p>
+      {session.length ? (
+        <ul className="mt-3 space-y-1.5 text-sm">
+          {session.slice(0, 8).map((r) => (
+            <li key={r.at} className="flex items-start gap-2">
+              <span className="flex-1">&ldquo;{r.text}&rdquo;</span>
+              {r.cover ? <Pill tone="teal">{COVERS[r.cover].short}</Pill> : <Pill tone="sun">Unmet</Pill>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-muted">Nothing yet in this session.</p>
+      )}
+      <p className="mt-3 text-xs font-medium tracking-wider text-subtle uppercase">Illustrative top unmet needs</p>
+      <p className="mt-1 text-xs text-muted">Dental treatment · rental deposit disputes · gadgets stolen abroad · sports equipment · tutoring cancellations</p>
+    </Card>
+  );
+}
+
 const EVENT_ICONS: Record<LogEvent["kind"], typeof UserRound> = {
   onboard: UserRound,
   plan: SlidersHorizontal,
@@ -357,6 +390,7 @@ const EVENT_ICONS: Record<LogEvent["kind"], typeof UserRound> = {
   payout: CloudLightning,
   claim: Smartphone,
   reward: Gift,
+  demand: MessageSquarePlus,
 };
 
 function SessionFeed() {

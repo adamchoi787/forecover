@@ -40,6 +40,8 @@ export interface PreventionTask {
   /** Partner perk offered as a reward for this action. */
   perk: RewardId;
   generated?: boolean;
+  /** Proposed by the user and judged verifiable by the AI. */
+  proposed?: boolean;
 }
 
 export const TASKS: (PreventionTask & { id: TaskId })[] = [
@@ -176,8 +178,30 @@ export const PERK_BY_COVER: Record<CoverId, RewardId> = {
   mtrDisruption: "rideCredit",
   scam: "data5gb",
   event: "tourMerch",
+  contents: "cleaning",
+  pet: "vetCheck",
+  hospitalCash: "pharmacy",
+  outpatient: "pharmacy",
 };
 
 /** The Protection Score reflects verified behaviour, whatever reward the user picked. */
 export const scoreOf = (base: number, verified: { points: number }[]) =>
   Math.min(100, base + verified.reduce((s, v) => s + v.points, 0));
+
+/** Offline prevention ideas per cover, distinct from the worked examples; the live AI writes its own. */
+export const COVER_IDEAS: Record<CoverId, { title: string; detail: string; criteria: string; screenshot?: boolean }> = {
+  weatherIncome: { title: "Scooter parked under cover", detail: "Photo of your scooter parked somewhere sheltered.", criteria: "A scooter or motorbike parked under a roof or cover, out of the open." },
+  device: { title: "Cloud backup switched on", detail: "Screenshot of your backup settings.", criteria: "A phone or computer settings screen showing automatic cloud backup turned on.", screenshot: true },
+  accident: { title: "Emergency contact saved", detail: "Screenshot of your phone's emergency contact or medical ID.", criteria: "A phone screen showing an emergency contact or medical ID set up.", screenshot: true },
+  travel: { title: "Hotel and embassy details saved", detail: "Screenshot of your trip's addresses saved offline.", criteria: "A screenshot of a note or app with a hotel address or embassy contact for a trip.", screenshot: true },
+  flightDelay: { title: "Flight alerts on", detail: "Screenshot of flight status notifications switched on.", criteria: "An airline or flight app screen showing status alerts or notifications enabled.", screenshot: true },
+  bicycle: { title: "Bike in a monitored rack", detail: "Photo of your bike in a rack with CCTV or a guard.", criteria: "A bicycle locked in a bike rack, ideally with a CCTV sign or attendant visible." },
+  helper: { title: "First-aid kit at home", detail: "Photo of a stocked first-aid kit.", criteria: "An open first-aid kit with bandages or basic medical supplies." },
+  mtrDisruption: { title: "Backup route saved", detail: "Screenshot of another way to work that avoids your usual line.", criteria: "A journey planner or map showing a route between two places in Hong Kong.", screenshot: true },
+  scam: { title: "Bank SMS alerts on", detail: "Screenshot of your bank's transaction alert settings.", criteria: "A banking app or settings screen showing transaction alerts enabled.", screenshot: true },
+  event: { title: "Show-day route saved", detail: "Screenshot of your route to the venue.", criteria: "A map or itinerary to a concert or event venue with a date or time.", screenshot: true },
+  contents: { title: "Smoke alarm working", detail: "Photo of the smoke alarm at home with its light on.", criteria: "A ceiling or wall smoke alarm, ideally with its test light visible." },
+  pet: { title: "Pet ID tag on", detail: "Photo of your pet wearing an ID tag.", criteria: "A pet wearing a collar with a visible ID tag." },
+  hospitalCash: { title: "Medical ID on your phone", detail: "Screenshot of your phone's medical ID.", criteria: "A phone screen showing a medical ID or health information set up.", screenshot: true },
+  outpatient: { title: "Annual check-up booked", detail: "Screenshot of a booked health check-up.", criteria: "A booking confirmation for a medical or health check-up with a date.", screenshot: true },
+};

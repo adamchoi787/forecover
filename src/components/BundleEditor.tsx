@@ -6,7 +6,11 @@ import { COVERS, coverFor, type CoverId } from "@/lib/covers";
 import { cx, hkd, pct } from "@/lib/format";
 import { STEP_HKD, coversIn, minHKD, totalOf, type Allocation } from "@/lib/optimiser";
 import { PLANS, priceOf, type PlanId } from "@/lib/plans";
+import { coverLocks, type Context } from "@/lib/context";
+import { cycloneSignalInForce } from "@/lib/hko";
+import { useWeather } from "@/lib/hooks";
 import type { Season } from "@/lib/profile";
+import { NeedBox } from "./NeedBox";
 import { PlanPicker } from "./PlanPicker";
 import { Button, Card, Pill } from "./ui";
 
@@ -18,7 +22,8 @@ interface Props {
   reasons?: Record<string, string>;
   /** The split being replaced, shown as "was HK$x". Omit for a new subscription. */
   previous?: Allocation;
-  season: Season;
+  /** The cycle this allocation applies to: sets seasonal prices and the anti-gaming locks. */
+  context: Context;
   /** Heading and context cards above the plan picker. */
   children?: React.ReactNode;
   confirmLabel: string;
@@ -32,13 +37,19 @@ const ALL_COVERS = Object.keys(COVERS) as CoverId[];
  * The user's own allocation: pick a plan, step each cover in HK$5, add or remove covers.
  * The AI suggestion is marked on every row and can be applied in one tap; nothing moves on its own.
  */
-export function BundleEditor({ initialPlan, initialAllocation, suggestFor, reasons = {}, previous, season, children, confirmLabel, onConfirm, secondary }: Props) {
+export function BundleEditor({ initialPlan, initialAllocation, suggestFor, reasons = {}, previous, context, children, confirmLabel, onConfirm, secondary }: Props) {
   const [plan, setPlan] = useState<PlanId>(initialPlan);
   const [draft, setDraft] = useState<Allocation>(initialAllocation);
   const [added, setAdded] = useState<CoverId[]>([]);
+  const signal = cycloneSignalInForce(useWeather((w) => w.status));
+  const locks = coverLocks(context, signal);
+  const season = context.season;
+  /** A locked cover can stay at what is already held but not go above it. */
+  const ceiling = (id: CoverId) => (locks[id] ? (previous?.[id] ?? 0) : Infinity);
 
   const budget = priceOf(plan);
-  const ai = suggestFor(plan);
+  const suggestion = suggestFor(plan);
+  const ai = withinLocks(suggestion, ceiling);
   const rows = [...coversIn(ai, draft, previous ?? {}), ...added.filter((id) => !(id in ai) && !(id in draft))];
   const addable = ALL_COVERS.filter((id) => !rows.includes(id));
 
@@ -52,8 +63,13 @@ export function BundleEditor({ initialPlan, initialAllocation, suggestFor, reaso
     setDraft((d) => {
       const cur = d[id] ?? 0;
       const next = dir > 0 ? Math.max(cur + STEP_HKD, minHKD(id)) : cur - STEP_HKD < minHKD(id) ? 0 : cur - STEP_HKD;
-      return { ...d, [id]: Math.min(budget, next) };
+      return { ...d, [id]: Math.min(budget, ceiling(id), next) };
     });
+
+  const addCover = (id: CoverId) => {
+    setAdded((a) => [...new Set([...a, id])]);
+    if (!draft[id]) step(id, 1);
+  };
 
   const status = tooMany
     ? { tone: "bg-alert/10 text-alert", text: `${PLANS[plan].name} includes up to ${PLANS[plan].covers} covers` }
@@ -89,31 +105,34 @@ export function BundleEditor({ initialPlan, initialAllocation, suggestFor, reaso
               budget={budget}
               season={season}
               reason={reasons[id]}
-              canAdd={(draft[id] ?? 0) < budget}
+              canAdd={(draft[id] ?? 0) < Math.min(budget, ceiling(id))}
+              lock={locks[id]}
               onStep={(dir) => step(id, dir)}
             />
           ))}
         </div>
 
-        {addable.length > 0 && (
-          <Card className="space-y-2 p-3.5">
-            <p className="text-xs font-medium text-subtle">Add a cover</p>
-            <div className="flex flex-wrap gap-1.5">
-              {addable.map((id) => (
-                <button
-                  key={id}
-                  onClick={() => {
-                    setAdded((a) => [...a, id]);
-                    step(id, 1);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-xs transition hover:border-teal"
-                >
-                  <Plus className="size-3" /> {COVERS[id].name}
-                </button>
-              ))}
+        <Card className="space-y-3 p-3.5">
+          {addable.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-subtle">Add a cover</p>
+              <div className="flex flex-wrap gap-1.5">
+                {addable.map((id) => (
+                  <button
+                    key={id}
+                    disabled={!!locks[id]}
+                    title={locks[id]}
+                    onClick={() => addCover(id)}
+                    className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-xs transition hover:border-teal disabled:opacity-40"
+                  >
+                    <Plus className="size-3" /> {COVERS[id].name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </Card>
-        )}
+          )}
+          <NeedBox onMatch={(id) => !locks[id] && addCover(id)} />
+        </Card>
       </div>
 
       <div className="sticky bottom-0 space-y-2 border-t border-line bg-white/95 p-3 backdrop-blur">
@@ -147,6 +166,17 @@ export function BundleEditor({ initialPlan, initialAllocation, suggestFor, reaso
   );
 }
 
+/** Caps locked covers at their ceiling and spreads what's freed over the other suggested covers, in HK$5 steps. */
+function withinLocks(suggestion: Allocation, ceiling: (id: CoverId) => number): Allocation {
+  const capped = Object.fromEntries(
+    (Object.entries(suggestion) as [CoverId, number][]).map(([id, v]) => [id, Math.min(v, ceiling(id))]).filter(([, v]) => (v as number) > 0),
+  ) as Allocation;
+  let freed = totalOf(suggestion) - totalOf(capped);
+  const open = (Object.keys(capped) as CoverId[]).filter((id) => ceiling(id) === Infinity).sort((x, y) => capped[y]! - capped[x]!);
+  for (let i = 0; freed > 0 && open.length; i = (i + 1) % open.length, freed -= STEP_HKD) capped[open[i]]! += STEP_HKD;
+  return capped;
+}
+
 interface RowProps {
   id: CoverId;
   value: number;
@@ -156,10 +186,11 @@ interface RowProps {
   season: Season;
   reason?: string;
   canAdd: boolean;
+  lock?: string;
   onStep: (dir: 1 | -1) => void;
 }
 
-function CoverRow({ id, value, was, suggested, budget, season, reason, canAdd, onStep }: RowProps) {
+function CoverRow({ id, value, was, suggested, budget, season, reason, canAdd, lock, onStep }: RowProps) {
   const c = COVERS[id];
   const scale = (v: number) => `${Math.min(100, (v / budget) * 100)}%`;
 
@@ -209,7 +240,7 @@ function CoverRow({ id, value, was, suggested, budget, season, reason, canAdd, o
           {reason ? <> · {reason}</> : !suggested && <> · {c.trigger.split(". ")[0].replace(/\.$/, "")}.</>}
         </span>
       </p>
-      {c.id === "weatherIncome" && was !== undefined && value > was && <Pill className="mt-2">Locked once Signal 1+ is issued</Pill>}
+      {lock && <Pill className="mt-2">{lock}</Pill>}
     </Card>
   );
 }

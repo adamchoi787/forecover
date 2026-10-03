@@ -10,7 +10,11 @@ export type CoverId =
   | "helper"
   | "mtrDisruption"
   | "scam"
-  | "event";
+  | "event"
+  | "contents"
+  | "pet"
+  | "hospitalCash"
+  | "outpatient";
 
 export type CoverKind = "parametric" | "indemnity";
 
@@ -184,6 +188,57 @@ export const COVERS: Record<CoverId, Cover> = {
       avgClaimShare: 0.66,
       note: "≈5.5% of insured events claim, spread over ~3 months; cancellations pay 25%, can't-attend pays 100%",
     },
+  },
+  contents: {
+    id: "contents",
+    short: "Contents",
+    name: "Home contents & liability",
+    protects: "Your belongings at home, and damage you cause to a neighbour",
+    kind: "indemnity",
+    color: "#8D6E63",
+    leverage: 2000,
+    unit: "contents cover",
+    trigger: "Theft, fire and water damage to your belongings, plus personal liability. Works for renters.",
+    minHKD: 20,
+    pricing: { typicalHKD: 25, frequency: 0.005, avgClaimHKD: 2500, note: "Renters and owners; most claims are water damage or theft" },
+  },
+  pet: {
+    id: "pet",
+    short: "Pet",
+    name: "Pet medical",
+    protects: "Vet bills when your pet is ill or injured",
+    kind: "indemnity",
+    color: "#F4A261",
+    leverage: 300,
+    unit: "vet bills a year",
+    trigger: "Vet treatment for illness or injury, with an invoice. Pre-existing conditions excluded.",
+    minHKD: 40,
+    pricing: { typicalHKD: 45, frequency: 0.04, avgClaimHKD: 600, note: "Frequent, small vet claims; older pets cost more" },
+  },
+  hospitalCash: {
+    id: "hospitalCash",
+    short: "Hospital cash",
+    name: "Hospital cash",
+    protects: "Income while you're in hospital, for people without sick pay",
+    kind: "indemnity",
+    color: "#4DB6AC",
+    leverage: 30,
+    unit: "per day in hospital",
+    trigger: "A fixed amount for each day in hospital, with a discharge summary.",
+    pricing: { typicalHKD: 10, frequency: 0.006, avgClaimShare: 3, note: "Fixed daily benefit; average stay about 3 days" },
+  },
+  outpatient: {
+    id: "outpatient",
+    short: "Clinic",
+    name: "Outpatient & clinic",
+    protects: "Doctor visits and medicine, without dipping into savings",
+    kind: "indemnity",
+    color: "#7986CB",
+    leverage: 50,
+    unit: "clinic cover a year",
+    trigger: "GP and specialist visits with a receipt, up to the yearly limit.",
+    minHKD: 50,
+    pricing: { typicalHKD: 60, frequency: 0.15, avgClaimHKD: 200, note: "Many small claims; one visit is about HK$200" },
   },
 };
 

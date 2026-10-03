@@ -130,7 +130,7 @@ export function PilotMetrics() {
     <Card>
       <h2 className="font-bold">Pilot success metrics</h2>
       <p className="text-sm text-subtle">What the pilot measures; targets are set with bolttech once a partner is signed.</p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {METRICS.map((m) => (
           <div key={m.group}>
             <p className="text-xs font-medium tracking-wider text-subtle uppercase">{m.group}</p>

@@ -1,6 +1,7 @@
 import { COVERS, leverageOf, type CoverId } from "./covers";
 import { PLANS, type PlanId } from "./plans";
-import type { Context, Profile } from "./profile";
+import { coverableEvents, plansThisCycle, type Context } from "./context";
+import { has, UNKNOWN, type Profile } from "./profile";
 
 export type Allocation = Partial<Record<CoverId, number>>;
 
@@ -19,64 +20,98 @@ export const STEP_HKD = 5;
 export const MIN_COVER_HKD = 10;
 
 /**
- * Risk profiler: turns the user's profile and the cycle's context into a relative
- * weight per cover (likelihood x impact), highest first. Protected attributes are never inputs.
+ * Risk profiler: turns the user's answers, plans and the cycle's context into a relative
+ * weight per cover (likelihood x impact), highest first. Unanswered or "not sure" answers
+ * stay neutral rather than guessed. Protected attributes are never inputs.
  */
 export function riskFactors(profile: Profile, ctx: Context): RiskFactor[] {
+  const a = profile.answers;
   const typhoon = ctx.season === "typhoon";
+  const now = plansThisCycle(ctx);
+  const tripNow = now.some((p) => p.kind === "trip");
   const factors: RiskFactor[] = [];
+  const add = (cover: CoverId, weight: number, factor: string, fixedHKD?: number) => factors.push({ cover, weight, factor, fixedHKD });
 
-  if (profile.job === "rider" || profile.job === "freelancer") {
-    factors.push(
-      typhoon
-        ? { cover: "weatherIncome", weight: 14, factor: "Typhoon season: Signal 8 and Black Rain days become far more likely" }
-        : { cover: "weatherIncome", weight: 3, factor: "Dry season: a signal day is unlikely but still costs a full day's pay" },
+  const weatherExposed = has(a, "job", "rider", "freelancer") || has(a, "weatherStops", "yes");
+  if (weatherExposed || has(a, "weatherStops", "partly")) {
+    add(
+      "weatherIncome",
+      typhoon ? (weatherExposed ? 14 : 8) : weatherExposed ? 3 : 2,
+      typhoon ? "Typhoon season: Signal 8 and Black Rain days become far more likely" : "Dry season: a signal day is unlikely but still costs a day's pay",
     );
   }
 
-  const device = { workPhone: 7, phoneLaptop: 8, phone: 5 }[profile.devices];
-  factors.push({
-    cover: "device",
-    weight: device,
-    factor: profile.devices === "workPhone" ? "Your phone is your work tool" : "Your devices are costly to repair",
-  });
+  const devices = (a.devices ?? []).filter((d) => d !== UNKNOWN);
+  const deviceWeight =
+    (devices.length ? 0 : 3) +
+    (devices.includes("phone") ? 5 : 0) +
+    (devices.includes("laptop") ? 3 : 0) +
+    (devices.includes("tablet") ? 1 : 0) +
+    (devices.includes("camera") ? 1.5 : 0) +
+    (devices.includes("wearable") ? 0.5 : 0) +
+    (has(a, "phoneForWork", "yes") ? 2 : 0) +
+    (now.some((p) => p.kind === "newDevice") ? 2 : 0);
+  add(
+    "device",
+    deviceWeight,
+    now.some((p) => p.kind === "newDevice") ? "A new device arrives this month" : has(a, "phoneForWork", "yes") ? "Your phone is your work tool" : "Your devices are costly to repair",
+  );
 
-  const accident = { scooter: [6, 7], bicycle: [5, 6], car: [3, 3], transit: [1, 1] }[profile.commute][typhoon ? 1 : 0];
-  factors.push({
-    cover: "accident",
-    weight: accident,
-    factor: typhoon && accident > 1 ? "Wet roads raise accident risk on two wheels" : "Daily time on the road",
-  });
+  const road: Record<string, [number, number]> = { scooter: [6, 7], bicycle: [5, 6], car: [3, 3], mtr: [1, 1], bus: [1, 1], walk: [1, 1] };
+  const commute = (a.commute ?? []).filter((c) => c in road);
+  const roadWeight = Math.max(1, ...commute.map((c) => road[c][typhoon ? 1 : 0]));
+  const sports = (a.activities ?? []).filter((x) => ["hiking", "ballSports", "cycling"].includes(x)).length;
+  add(
+    "accident",
+    roadWeight + Math.min(2, sports),
+    typhoon && roadWeight > 3 ? "Wet roads raise accident risk on two wheels" : sports ? "Active hobbies and daily time on the road" : "Daily time on the road",
+  );
 
-  const plans = ctx.plans;
-  if (plans === "travelOften" || plans === "tripBooked") {
-    const booked = plans === "tripBooked";
-    factors.push(
-      { cover: "travel", weight: booked ? 5 : 2, factor: booked ? "Trip booked for next month" : "You travel often" },
-      { cover: "flightDelay", weight: booked ? 3 : 2, factor: booked ? "A flight to catch next month" : "Frequent flights" },
-    );
+  if (tripNow) {
+    add("travel", 5, "Trip booked this month");
+    add("flightDelay", 3, "A flight to catch this month");
+  } else if (has(a, "travel", "often", "sometimes")) {
+    const often = has(a, "travel", "often");
+    add("travel", often ? 2 : 1, often ? "You travel often" : "You travel now and then");
+    add("flightDelay", often ? 2 : 1, often ? "Frequent flights" : "Occasional flights");
   }
 
-  if (plans === "eventBooked" || ctx.event) {
-    const fixedHKD = Math.ceil(DEFAULT_TICKET_HKD / leverageOf("event", ctx.season) / STEP_HKD) * STEP_HKD;
-    factors.push({ cover: "event", weight: 4, factor: "A concert or event you've already paid for is coming up", fixedHKD });
+  const events = coverableEvents(ctx);
+  if (events.length) {
+    const ticket = Math.max(...events.map((e) => e.ticketHKD ?? DEFAULT_TICKET_HKD));
+    const fixedHKD = Math.ceil(ticket / leverageOf("event", ctx.season) / STEP_HKD) * STEP_HKD;
+    add("event", 4, `${events[0].title} is coming up and already paid for`, fixedHKD);
   }
 
-  if (profile.home === "helper") {
-    factors.push({ cover: "helper", weight: 9, factor: "Employees' compensation for your helper is required by law" });
+  if (has(a, "home", "helper")) add("helper", 9, "Employees' compensation for your helper is required by law");
+  if (has(a, "commute", "bicycle")) add("bicycle", 6, "Bikes parked in public are a common theft target");
+  if (has(a, "commute", "mtr") && !tripNow) {
+    const lines = (a.mtrLines ?? []).filter((l) => l !== UNKNOWN);
+    add("mtrDisruption", 2.5, lines.length ? `You rely on the ${lines.join(" and ")} line${lines.length > 1 ? "s" : ""}` : "A major MTR delay can make you late for work");
   }
 
-  if (profile.commute === "bicycle") {
-    factors.push({ cover: "bicycle", weight: 6, factor: "Bikes parked in public are a common theft target" });
+  const scamExposed = has(a, "payments", "online", "transfers") || has(a, "scamContact", "yes");
+  add("scam", scamExposed ? 3.5 : 2, scamExposed ? "You pay and shop online, where most scams happen" : "Phone scams and e-wallet fraud are on the rise in Hong Kong");
+
+  const moving = now.some((p) => p.kind === "moving");
+  if (has(a, "home", "renting", "own") || moving) {
+    add("contents", (has(a, "home", "renting") ? 3.5 : has(a, "home", "own") ? 2.5 : 2) + (moving ? 2 : 0), moving ? "Moving home this month" : "Your belongings at home");
   }
 
-  if (profile.commute === "transit" && plans !== "tripBooked") {
-    factors.push({ cover: "mtrDisruption", weight: 2.5, factor: "A major MTR delay can make you late for work" });
+  if (has(a, "pets", "dog", "cat", "other")) add("pet", has(a, "petAge", "senior") ? 7 : 6, "Vet bills add up fast");
+  if (has(a, "job", "rider", "freelancer", "shift")) add("hospitalCash", 2.5, "No paid sick leave if you're in hospital");
+  if (has(a, "clinicVisits", "often", "sometimes")) {
+    const often = has(a, "clinicVisits", "often");
+    add("outpatient", often ? 5 : 2.5, often ? "You see a doctor most months" : "Occasional doctor visits");
   }
 
-  factors.push({ cover: "scam", weight: 2, factor: "Phone scams and e-wallet fraud are on the rise in Hong Kong" });
+  for (const cover of profile.requested ?? []) {
+    const existing = factors.find((f) => f.cover === cover);
+    if (existing) existing.weight = Math.max(existing.weight, 5);
+    else add(cover, 5, "You asked for this");
+  }
 
-  return factors.sort((a, b) => b.weight - a.weight);
+  return factors.sort((x, y) => y.weight - x.weight);
 }
 
 /**
