@@ -110,6 +110,8 @@ On a laptop the app shows in a phone frame with presenter controls beside it. On
 
 The API key stays on the server and is never sent to the browser.
 
+`/api/ai` is rate-limited so the public endpoint can't run up the Kimi bill: 15 requests a minute and 150 a day per visitor, and 1,000 a day across all visitors per server instance. Over the limit it returns `429` and the app uses saved replies. Override with `AI_RATE_PER_MINUTE`, `AI_RATE_PER_DAY` and `AI_RATE_GLOBAL_PER_DAY` (`src/lib/rateLimit.ts`).
+
 ## Project structure
 
 ```
